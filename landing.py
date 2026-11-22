@@ -626,21 +626,41 @@ def _refresh_market_report_with_logs(refresh_id):
         item for item in items
         if item.get("availability_status") == "sold_out"
     ]
-    missing_items = [
-        {"item_id": item.get("item_id"), "item_name": item.get("item_name")}
-        for item in items if item.get("kg_price") is None and item not in sold_out_items
+    unavailable_items = [
+        item for item in items
+        if item.get("kg_price") is None
+        and item.get("availability_status") != "sold_out"
+        and item.get("display_status") in {"현재 조회 불가", "연동 준비 중"}
     ]
+    unresolved_items = [
+        {"item_id": item.get("item_id"), "item_name": item.get("item_name")}
+        for item in items
+        if item.get("kg_price") is None
+        and item not in sold_out_items
+        and item not in unavailable_items
+    ]
+    priced_count = sum(item.get("kg_price") is not None for item in items)
     source_errors = sum(d.get("status") == "error" for d in report.get("diagnostics", []))
-    MARKET_REFRESH_LOGGER.info(
-        "id=%s stage=validate_items status=%s expected_count=58 actual_count=%s count_matches=%s priced_count=%s source_errors=%s missing_items=%s sold_out_items=%s",
-        refresh_id, "success" if len(items) == 58 and not missing_items and not source_errors else "failed",
-        len(items), len(items) == 58, sum(item.get("kg_price") is not None for item in items), source_errors, missing_items,
-        [item["item_id"] for item in sold_out_items],
+
+    # 개별 상품/카테고리 하나의 일시 오류 때문에 58개 전체를 과거 seed로 되돌리지 않는다.
+    # 가격이 확인된 품목 + 정상 품절이 대부분(최소 50개)이면 최신표를 생성하고,
+    # 실패한 소수 품목만 '현재 조회 불가'로 표시한다.
+    healthy_item_count = priced_count + len(sold_out_items)
+    refresh_usable = (
+        len(items) == 58
+        and not unresolved_items
+        and healthy_item_count >= 50
     )
-    if len(items) != 58 or missing_items:
-        raise ValueError("시세 조회가 완료되지 않았습니다.")
-    if any(d.get("status") == "error" for d in report.get("diagnostics", [])):
-        raise ValueError("시세 조회에 실패했습니다.")
+    MARKET_REFRESH_LOGGER.info(
+        "id=%s stage=validate_items status=%s expected_count=58 actual_count=%s count_matches=%s priced_count=%s healthy_item_count=%s source_errors=%s unresolved_items=%s unavailable_items=%s sold_out_items=%s",
+        refresh_id, "success" if refresh_usable else "failed",
+        len(items), len(items) == 58, priced_count, healthy_item_count, source_errors,
+        unresolved_items,
+        [item.get("item_id") for item in unavailable_items],
+        [item.get("item_id") for item in sold_out_items],
+    )
+    if not refresh_usable:
+        raise ValueError("시세 조회가 충분히 완료되지 않았습니다.")
     render_groups = [
         {
             "category_id": group["category_id"],
