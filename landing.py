@@ -826,7 +826,8 @@ def render_today_market():
             if st.session_state.pop("today_market_refresh_pending", False):
                 refresh_id = uuid4().hex[:12]
 
-                # 같은 런타임에서 5분 이내 생성된 정상본은 즉시 재사용한다.
+                # 같은 런타임에서 30분 이내 생성된 정상본은 즉시 재사용한다.
+                # 단가표는 실제 생성 시각을 그대로 표시하므로 최신성은 투명하게 유지하면서,
                 # 반복해서 열 때마다 58개 API를 다시 조회해 사용자를 기다리게 하지 않는다.
                 saved_diagnostics = {}
                 recent_report = read_saved_market_report(refresh_id, saved_diagnostics)
@@ -834,7 +835,7 @@ def render_today_market():
                 if recent_report is not None and saved_diagnostics.get("source") == "runtime":
                     generated_at = recent_report[1].astimezone(ZoneInfo("Asia/Seoul"))
                     age_seconds = (datetime.now(ZoneInfo("Asia/Seoul")) - generated_at).total_seconds()
-                    recent_runtime = 0 <= age_seconds <= 300
+                    recent_runtime = 0 <= age_seconds <= 1800
 
                 if recent_runtime:
                     st.session_state.today_market_live_report = recent_report
