@@ -9,6 +9,8 @@ import os
 import tempfile
 import logging
 from uuid import uuid4
+from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 
 from PIL import Image, PngImagePlugin
 from analytics import get_social_counts, record_event
@@ -513,8 +515,11 @@ if "today_market_selection" not in st.session_state:
 def toggle_today_market(open_report):
     st.session_state.today_market_selection = "all" if open_report else None
     st.session_state.today_market_refresh_pending = bool(st.session_state.today_market_selection)
-    if st.session_state.today_market_selection:
-        record_analytics_action("price_open")
+    if open_report:
+        market_workers().analytics.submit(
+            record_event, "price_open", st.session_state.analytics_session_id,
+            **st.session_state.analytics_utm,
+        )
 
 
 MARKET_REPORT_SEED = Path(__file__).resolve().parent / "assets/market/last_successful.png"
@@ -530,6 +535,44 @@ if not MARKET_REFRESH_LOGGER.handlers:
     ))
     MARKET_REFRESH_LOGGER.addHandler(_market_log_handler)
 MARKET_REFRESH_LOGGER.propagate = False
+
+MARKET_TIMEZONE = ZoneInfo("Asia/Seoul")
+MARKET_REPORT_MAX_AGE = 30 * 60
+
+
+class MarketWorkers:
+    def __init__(self):
+        self.refresh = ThreadPoolExecutor(max_workers=1, thread_name_prefix="market-report")
+        self.analytics = ThreadPoolExecutor(max_workers=1, thread_name_prefix="market-analytics")
+        self.lock = Lock()
+        self.pending = None
+
+    def request_refresh(self, refresh):
+        with self.lock:
+            if self.pending is None or self.pending.done():
+                self.pending = self.refresh.submit(refresh)
+
+
+@st.cache_resource(show_spinner=False)
+def market_workers():
+    return MarketWorkers()
+
+
+def recent_runtime_report(report, source):
+    if report is None or source != "runtime":
+        return False
+    age = (datetime.now(MARKET_TIMEZONE) - report[1]).total_seconds()
+    return 0 <= age <= MARKET_REPORT_MAX_AGE
+
+
+def refresh_market_if_needed():
+    # A concurrent refresh may have saved a usable snapshot since the click.
+    refresh_id = uuid4().hex[:12]
+    diagnostics = {}
+    saved_report = read_saved_market_report(refresh_id, diagnostics)
+    if recent_runtime_report(saved_report, diagnostics.get("source")):
+        return saved_report
+    return refresh_market_report(refresh_id)
 
 
 def read_saved_market_report(refresh_id=None, read_diagnostics=None):
@@ -697,7 +740,6 @@ def render_market_report_download(report_png, snapshot_at):
         data=report_png,
         file_name=f"축산_도매_시세표_{snapshot_date}.png",
         mime="image/png",
-        # 한 번의 실행 중 기존 PNG와 새 PNG를 순서대로 렌더링할 수 있게 구분한다.
         key=f"today_market_download_{sha256(report_png).hexdigest()}",
         on_click=record_analytics_action,
         args=("price_download",),
@@ -721,6 +763,7 @@ def share_analytics():
     record_event("share", st.session_state.analytics_session_id, **st.session_state.analytics_utm)
 
 
+@st.fragment
 def render_analytics_social():
     counts = get_social_counts()
 
@@ -776,107 +819,103 @@ def render_analytics_social():
             st.code(st.context.url or "https://dotori-dapanda.streamlit.app/", language=None, wrap_lines=True)
 
 
+def finish_market_refresh():
+    future = market_workers().pending
+    if future is None or not future.done():
+        return False
+    st.session_state.today_market_waiting = False
+    try:
+        st.session_state.today_market_live_report = future.result()
+        st.session_state.today_market_error = False
+    except Exception:
+        st.session_state.today_market_error = True
+    return True
+
+
+@st.fragment(run_every=1)
+def wait_for_market_refresh():
+    if not st.session_state.get("today_market_waiting"):
+        return
+    if finish_market_refresh():
+        # Drop this timer and redraw the image and download together.
+        st.rerun()
+
+
 @st.fragment
 def render_today_market():
-    with st.container(key="today_market_controls"):
+    selection = st.session_state.today_market_selection
+    st.button(
+        "오늘 시세표 접기" if selection else "오늘 시세표 보기",
+        key="today_market_overall_close" if selection else "today_market_overall",
+        use_container_width=True,
+        type="primary",
+        on_click=toggle_today_market,
+        args=(not bool(selection),),
+    )
+    if not selection:
+        if st.session_state.get("today_market_waiting"):
+            st.session_state.today_market_waiting = False
+            st.rerun()
+        return
+
+    if st.session_state.pop("today_market_refresh_pending", False):
+        details = {}
+        report = read_saved_market_report(read_diagnostics=details)
+        st.session_state.today_market_live_report = report
+        st.session_state.today_market_error = False
+        st.session_state.today_market_waiting = not recent_runtime_report(
+            report, details.get("source"),
+        )
+        if st.session_state.today_market_waiting:
+            market_workers().request_refresh(refresh_market_if_needed)
+
+    if st.session_state.get("today_market_waiting"):
+        finish_market_refresh()
+
+    report = st.session_state.get("today_market_live_report")
+    waiting = st.session_state.get("today_market_waiting", False)
+    if waiting:
+        if report:
+            st.caption("최신 시세 확인 중 · 저장된 시세표를 먼저 표시합니다.")
+        else:
+            st.caption("최신 시세 확인 중")
+    elif st.session_state.get("today_market_error"):
+        if report:
+            st.caption("최신 시세를 확인하지 못해 마지막으로 저장된 시세표를 표시합니다.")
+        else:
+            st.info("시세표를 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.")
+
+    if report:
+        report_png, generated_at, price_basis = report
+        if isinstance(price_basis, str):
+            price_basis = datetime.fromisoformat(price_basis)
+        snapshot_at = price_basis or generated_at
         st.markdown(
-            """
-            <section class="today-market" aria-labelledby="today-market-title">
-                <div class="today-market-heading">
-                    <p class="brand-label">도토리다판다</p>
-                    <h1 id="today-market-title" class="today-market-title">실시간 축산 도매 시세표</h1>
-                </div>
-            </section>
-            """,
+            '<div class="today-market-selection">실시간 축산 도매 시세표</div>',
             unsafe_allow_html=True,
         )
-        render_analytics_social()
-        st.button(
-            "오늘 시세표 접기" if st.session_state.today_market_selection else "오늘 시세표 보기",
-            key="today_market_overall_close" if st.session_state.today_market_selection else "today_market_overall",
-            use_container_width=True,
-            type="primary",
-            on_click=toggle_today_market,
-            args=(not bool(st.session_state.today_market_selection),),
-        )
-        selected_report_id = st.session_state.today_market_selection
-        report_metadata = st.empty()
-        report_image = st.empty()
-        if selected_report_id:
-            with report_image.container():
-                with st.container(key="today_market_image"):
-                    report_area = st.empty()
-                    download_area = st.empty()
-
-            def show_market_report(report):
-                with report_metadata.container():
-                    if report is None:
-                        st.info("시세표를 준비하고 있습니다.")
-                        return
-                    report_png, generated_at, _ = report
-                    st.markdown(
-                        '<div class="today-market-selection">실시간 축산 도매 시세표</div>',
-                        unsafe_allow_html=True,
-                    )
-                    st.caption(f"시세 기준 {generated_at.astimezone(ZoneInfo('Asia/Seoul')):%m.%d %H:%M}")
-                report_area.image(report_png, use_container_width=True)
-                with download_area.container():
-                    render_market_report_download(report_png, generated_at)
-
-            if st.session_state.pop("today_market_refresh_pending", False):
-                refresh_id = uuid4().hex[:12]
-
-                # 같은 런타임에서 30분 이내 생성된 정상본은 즉시 재사용한다.
-                # 단가표는 실제 생성 시각을 그대로 표시하므로 최신성은 투명하게 유지하면서,
-                # 반복해서 열 때마다 58개 API를 다시 조회해 사용자를 기다리게 하지 않는다.
-                saved_diagnostics = {}
-                recent_report = read_saved_market_report(refresh_id, saved_diagnostics)
-                recent_runtime = False
-                if recent_report is not None and saved_diagnostics.get("source") == "runtime":
-                    generated_at = recent_report[1].astimezone(ZoneInfo("Asia/Seoul"))
-                    age_seconds = (datetime.now(ZoneInfo("Asia/Seoul")) - generated_at).total_seconds()
-                    recent_runtime = 0 <= age_seconds <= 1800
-
-                if recent_runtime:
-                    st.session_state.today_market_live_report = recent_report
-                    show_market_report(recent_report)
-                    MARKET_REFRESH_LOGGER.info(
-                        "id=%s stage=market_open status=recent_runtime age_seconds=%s",
-                        refresh_id, round(age_seconds, 1),
-                    )
-                else:
-                    MARKET_REFRESH_LOGGER.info("id=%s stage=live_first_refresh status=start", refresh_id)
-                    with report_metadata.container():
-                        st.info("최신 시세를 확인하고 있습니다. 완료되면 단가표가 바로 열립니다.")
-                    try:
-                        with st.spinner("58개 품목의 최신 가격을 조회 중입니다."):
-                            live_report = refresh_market_report(refresh_id)
-                        st.session_state.today_market_live_report = live_report
-                        show_market_report(live_report)
-                        MARKET_REFRESH_LOGGER.info(
-                            "id=%s stage=live_first_refresh status=success generated_at=%s",
-                            refresh_id, live_report[1].isoformat(),
-                        )
-                    except Exception:
-                        MARKET_REFRESH_LOGGER.exception(
-                            "id=%s stage=live_first_refresh status=failed", refresh_id,
-                        )
-                        fallback_report = recent_report or read_saved_market_report(refresh_id)
-                        st.session_state.today_market_live_report = fallback_report
-                        show_market_report(fallback_report)
-                        st.toast("최신 조회에 실패해 기존 시세표를 표시합니다.")
-            else:
-                current_report = st.session_state.get("today_market_live_report")
-                if current_report is None:
-                    current_report = read_saved_market_report()
-                    st.session_state.today_market_live_report = current_report
-                show_market_report(current_report)
-        else:
-            report_metadata.empty()
-            report_image.empty()
+        st.caption(f"시세 기준 {snapshot_at.astimezone(MARKET_TIMEZONE):%m.%d %H:%M}")
+        with st.container(key="today_market_image"):
+            st.image(report_png, width="stretch")
+            render_market_report_download(report_png, snapshot_at)
+    if waiting:
+        wait_for_market_refresh()
 
 
-render_today_market()
+with st.container(key="today_market_controls"):
+    st.markdown(
+        """
+        <section class="today-market" aria-labelledby="today-market-title">
+            <div class="today-market-heading">
+                <p class="brand-label">도토리다판다</p>
+                <h1 id="today-market-title" class="today-market-title">실시간 축산 도매 시세표</h1>
+            </div>
+        </section>
+        """,
+        unsafe_allow_html=True,
+    )
+    render_analytics_social()
+    render_today_market()
 
 # 신규가입 안내 — 상담 없이 공식몰로 바로 이동
 signup_html = """
