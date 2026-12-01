@@ -869,16 +869,16 @@ def render_analytics_social():
             )
         like_column, share_column = st.columns(2, gap="small")
         with like_column:
-            like_label = "좋아요 완료" if liked else "좋아요 누르기"
             st.button(
-                f'{like_label} **{count("likes")}**',
+                f'**{count("likes")}**', icon=":material/favorite:",
                 key="analytics_like", disabled=liked, on_click=like_analytics,
                 help="좋아요 완료" if liked else "좋아요",
                 use_container_width=True,
             )
         with share_column:
             st.button(
-                f'공유하기 **{count("shares")}**', key="analytics_share", on_click=share_analytics,
+                f'**{count("shares")}**', icon=":material/share:",
+                key="analytics_share", on_click=share_analytics,
                 help="공유 링크 복사",
                 use_container_width=True,
             )
@@ -1003,7 +1003,13 @@ body {
     background: transparent; position: relative;
 }
 .signup-title { margin: 0 0 10px; color: #f4e8db; font-size: 20px; font-weight: 750; line-height: 1.4; letter-spacing: -.025em; }
-.signup-description { margin: 0; color: #c8b9ac; font-size: 13px; line-height: 1.6; letter-spacing: -.035em; white-space: nowrap; }
+.signup-description { margin: 0; color: #c8b9ac; font-size: 13px; line-height: 1.6; letter-spacing: -.035em; }
+.signup-manager {
+    display: inline-block; margin-inline: .2em; padding: .09em .42em;
+    border: 1px solid #f3d6a7; border-radius: 6px; background: #edcc98;
+    color: #2d1d18; font-weight: 800; line-height: 1.3;
+    box-shadow: 0 2px 6px #0e070b70;
+}
 .signup-entry {
     display: flex; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 10px;
     margin: 14px 0 12px; padding: 8px 10px; border: 1px solid #5b463e; border-radius: 12px; background: #2b2022;
@@ -1040,12 +1046,12 @@ body {
 <body>
 <section class="signup-card" aria-labelledby="signup-title">
     <h2 id="signup-title" class="signup-title">금천미트 처음 이용하시나요?</h2>
-    <p class="signup-description">회원가입 시 ‘가입경로 상세’에 권오현 입력</p>
+    <p class="signup-description">회원가입 시 ‘가입경로 상세’에 <strong class="signup-manager">권오현</strong> 입력</p>
     <div class="signup-entry">
-        <span class="signup-entry-text">가입경로 상세 → 권오현</span>
+        <span class="signup-entry-text">가입경로 상세 → <strong class="signup-manager">권오현</strong></span>
         <button class="signup-copy" type="button">권오현 복사</button>
     </div>
-    <p class="signup-note">가입 후 담당 매니저 자동 연결</p>
+    <p class="signup-note">입력 시 무료 상담 매칭</p>
     <p class="copy-status" role="status" aria-live="polite"></p>
 </section>
 <script>
