@@ -812,8 +812,8 @@ def render_analytics_social():
 .st-key-analytics_social [data-testid="stVerticalBlock"] { gap: 0; }
 .st-key-analytics_social [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
 .st-key-analytics_social [data-testid="stHorizontalBlock"] {
-    display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-    gap: 5px !important; width: 100%;
+    display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important; width: 100%;
 }
 .st-key-analytics_social [data-testid="stColumn"] { width: 100% !important; min-width: 0; }
 .st-key-analytics_social .analytics-label,
@@ -835,21 +835,26 @@ def render_analytics_social():
     width: 100%; text-align: center;
 }
 .st-key-today_market_controls .st-key-analytics_social [data-testid="stButton"] button {
-    min-height: 65px; padding: 4px 3px; border: 1px solid #655047; border-radius: 12px;
-    background: #372a2cd9; box-shadow: none;
+    min-height: 65px; padding: 6px 8px; border: 1px solid #f4d8ad; border-radius: 12px;
+    background: #e8c697; color: #271c1a; box-shadow: none;
 }
-.st-key-today_market_controls .st-key-analytics_social [data-testid="stButton"] button:hover { background: #483235; border-color: #b1927a; }
-.st-key-analytics_social [data-testid="stButton"] button:focus-visible { outline: 2px solid #e9c99c; outline-offset: 2px; }
-.st-key-analytics_social [data-testid="stButton"] button:disabled { background: #422d2e; opacity: 1; }
-@media (max-width: 365px) {
-    .st-key-analytics_social [data-testid="stHorizontalBlock"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.st-key-analytics_social [data-testid="stButton"] button p,
+.st-key-analytics_social [data-testid="stButton"] button strong { color: inherit; }
+.st-key-today_market_controls .st-key-analytics_social [data-testid="stButton"] button:hover:not(:disabled) {
+    background: #f9e0bb; border-color: #fff0d9;
+}
+.st-key-today_market_controls .st-key-analytics_social [data-testid="stButton"] button:disabled {
+    background: #3f3030; color: #f4dbb8; border-color: #a68970; opacity: 1;
+}
+.st-key-analytics_social [data-testid="stButton"] button:focus-visible {
+    outline: 2px solid #fff0d9; outline-offset: 2px;
 }
 .st-key-analytics_social [data-testid="stBaseButton-elementToolbar"] { visibility: visible; }
 .st-key-analytics_social [data-testid="stCode"] > div { opacity: 1; visibility: visible; }
 </style>
 """, unsafe_allow_html=True)
         liked = st.session_state.get("analytics_liked", False)
-        today_column, total_column, like_column, share_column = st.columns(4, gap="small")
+        today_column, total_column = st.columns(2, gap="small")
         with today_column:
             st.markdown(
                 f'<div class="analytics-stat"><p class="analytics-label">오늘 방문</p>'
@@ -862,16 +867,18 @@ def render_analytics_social():
                 f'<p class="analytics-value">{count("total_visitors")}</p></div>',
                 unsafe_allow_html=True,
             )
+        like_column, share_column = st.columns(2, gap="small")
         with like_column:
+            like_label = "좋아요 완료" if liked else "좋아요 누르기"
             st.button(
-                f'좋아요 **{count("likes")}**',
+                f'{like_label} **{count("likes")}**',
                 key="analytics_like", disabled=liked, on_click=like_analytics,
                 help="좋아요 완료" if liked else "좋아요",
                 use_container_width=True,
             )
         with share_column:
             st.button(
-                f'공유 **{count("shares")}**', key="analytics_share", on_click=share_analytics,
+                f'공유하기 **{count("shares")}**', key="analytics_share", on_click=share_analytics,
                 help="공유 링크 복사",
                 use_container_width=True,
             )
