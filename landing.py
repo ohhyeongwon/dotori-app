@@ -826,7 +826,14 @@ def render_analytics_social():
     font-weight: 800; letter-spacing: -.04em; line-height: 1.18; font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
 }
-.st-key-analytics_social .analytics-label { padding-top: 6px; }
+.st-key-analytics_social .analytics-stat {
+    display: flex; flex-direction: column; justify-content: center; min-height: 65px;
+    padding: 4px 3px; border: 1px solid transparent;
+}
+.st-key-analytics_social .analytics-stat .analytics-value,
+.st-key-analytics_social [data-testid="stButton"] button strong {
+    width: 100%; text-align: center;
+}
 .st-key-today_market_controls .st-key-analytics_social [data-testid="stButton"] button {
     min-height: 65px; padding: 4px 3px; border: 1px solid #655047; border-radius: 12px;
     background: #372a2cd9; box-shadow: none;
@@ -845,12 +852,14 @@ def render_analytics_social():
         today_column, total_column, like_column, share_column = st.columns(4, gap="small")
         with today_column:
             st.markdown(
-                f'<p class="analytics-label">오늘 방문</p><p class="analytics-value">{count("today_visitors")}</p>',
+                f'<div class="analytics-stat"><p class="analytics-label">오늘 방문</p>'
+                f'<p class="analytics-value">{count("today_visitors")}</p></div>',
                 unsafe_allow_html=True,
             )
         with total_column:
             st.markdown(
-                f'<p class="analytics-label">누적 방문</p><p class="analytics-value">{count("total_visitors")}</p>',
+                f'<div class="analytics-stat"><p class="analytics-label">누적 방문</p>'
+                f'<p class="analytics-value">{count("total_visitors")}</p></div>',
                 unsafe_allow_html=True,
             )
         with like_column:
