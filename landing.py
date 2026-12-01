@@ -71,47 +71,41 @@ st.markdown("""
 }
 .hero-mobile-break { display: none; }
 .today-market {
-    position: relative; isolation: isolate; overflow: hidden; min-height: 365px;
-    margin: 0; padding: 64px clamp(30px, 6vw, 76px) 130px;
+    position: relative; isolation: isolate; overflow: hidden; min-height: 286px;
+    margin: 0; padding: 61px 20px 128px;
     border: 1px solid #76584b; border-radius: 29px;
-    background: #1b1214; text-align: left;
+    background: #1b1214; text-align: center;
     box-shadow: 0 22px 65px #08050690;
 }
 .today-market::before {
     content: ""; position: absolute; inset: 0; z-index: -1;
-    background-image: linear-gradient(90deg, #191014f5 1%, #1e1317d9 39%, #27151b38 77%),
-        linear-gradient(0deg, #1b1015ab, transparent 64%), var(--market-hero, none);
-    background-position: center, center, 62% 52%; background-size: cover;
-}
-.today-market-heading .brand-label {
-    margin: 0 0 18px; color: #e9c99c; font-size: 15px; line-height: 1.5;
-    font-weight: 720; letter-spacing: .105em;
+    background-image: radial-gradient(ellipse at 50% 42%, #1b1117bd 0%, #20141a7d 46%, #1b11174f 100%),
+        linear-gradient(0deg, #1b1015d9, transparent 74%), var(--market-hero, none);
+    background-position: center, center, 70% 55%; background-size: cover;
 }
 .today-market-title {
-    margin: 0; padding: 0 !important; color: #fff5e9;
-    font-size: clamp(44px, 6.4vw, 72px) !important; font-weight: 790 !important;
-    line-height: 1.06 !important; letter-spacing: -.07em; word-break: keep-all;
+    margin: 0; padding: 0 !important; color: #fff1dc;
+    font-size: clamp(39px, 6.4vw, 68px) !important; font-weight: 790 !important;
+    line-height: 1.14 !important; letter-spacing: -.065em; word-break: keep-all;
     text-shadow: 0 3px 24px #1b0f12;
 }
-.today-market-title span { display: block; }
-.today-market-title span + span { color: #f3d7ad; }
 .st-key-today_market_controls { margin-bottom: 0; }
 .service-footer { margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.8; text-align: center; word-break: keep-all; }
 .service-footer p { margin: 0; }
 .service-footer .service-operator { margin-bottom: 10px; color: #dccbbd; font-size: 13px; }
 .service-footer .service-operator strong { font-weight: 650; }
-.hero-copy, .today-market-heading, .search-section-label,
+.hero-copy, .today-market, .search-section-label,
 .st-key-today_market_controls, [data-testid="stHorizontalBlock"],
 [data-testid="column"], [data-testid="stTextInput"], [data-testid="stButton"] {
     min-width: 0;
 }
-.hero-title, .hero-description, .today-market-title, .today-market-caption {
+.hero-title, .hero-description, .today-market-title {
     max-width: 100%; overflow-wrap: anywhere;
 }
 .st-key-today_market_controls [data-testid="stButton"] button { min-height: 48px; border-radius: 11px; font-size: 14px; font-weight: 700; }
 .st-key-today_market_overall, .st-key-today_market_overall_close {
-    position: relative; z-index: 1; margin: -111px 0 29px clamp(30px, 6vw, 76px);
-    width: min(264px, calc(100% - 64px)) !important;
+    position: relative; z-index: 1; margin: -111px auto 23px;
+    width: min(282px, calc(100% - 52px)) !important;
 }
 .st-key-today_market_overall button, .st-key-today_market_overall_close button {
     min-height: 58px !important; border: 1px solid #f1d5a2 !important; border-radius: 14px !important;
@@ -141,7 +135,6 @@ st.markdown("""
     min-height: 44px; min-width: 44px; padding: 6px 10px; border: 0; border-radius: 8px;
     background: #ffffff; color: #535c57; font-size: 12px; font-weight: 600;
 }
-.today-market-selection { margin: 2px 0 8px; color: var(--ink); font-size: 15px; font-weight: 750; text-align: center; }
 .search-section-label { margin: 2px 0 12px; color: #68716c; font-size: 13px; font-weight: 700; text-align: center; }
 [data-testid="stTextInput"] { margin: 0; }
 [data-testid="stTextInput"] input {
@@ -222,16 +215,11 @@ st.markdown("""
     .hero-title { font-size: 27px !important; line-height: 1.35 !important; word-break: keep-all; }
     .hero-mobile-break { display: block; }
     .hero-description { margin-top: 12px; font-size: 15px !important; line-height: 1.6 !important; word-break: keep-all; }
-    .today-market { min-height: 316px; padding: 49px 23px 112px; border-radius: 22px; }
-    .today-market::before {
-        background-image: linear-gradient(90deg, #191014df 0%, #26171bb7 49%, #27151b4d 97%),
-            linear-gradient(0deg, #1b1015ae, transparent 75%), var(--market-hero, none);
-        background-position: center, center, 66% 50%;
-    }
-    .today-market-heading .brand-label { margin-bottom: 17px; font-size: 13px; }
-    .today-market-title { font-size: clamp(36px, 10.5vw, 56px) !important; }
+    .today-market { min-height: 224px; padding: 46px 18px 105px; border-radius: 22px; }
+    .today-market::before { background-position: center, center, 71% center; }
+    .today-market-title { font-size: clamp(37px, 10.5vw, 55px) !important; }
     .st-key-today_market_overall, .st-key-today_market_overall_close {
-        margin: -101px 0 23px 24px; width: min(230px, calc(100% - 48px)) !important;
+        margin: -89px auto 16px; width: min(244px, calc(100% - 46px)) !important;
     }
     .st-key-today_market_overall button, .st-key-today_market_overall_close button { min-height: 54px !important; }
     .search-section-label { margin-top: 4px; }
@@ -816,21 +804,39 @@ def render_analytics_social():
         st.markdown("""
 <style>
 .st-key-analytics_social {
-    width: 100%; min-width: 0; margin: 0; padding: 13px clamp(6px, 2vw, 16px);
-    border: 1px solid #493832; border-radius: 17px; background: #261d20;
+    width: 100%; min-width: 0; margin: 0; padding: 13px clamp(8px, 2vw, 18px);
+    border: 1px solid #59433a; border-radius: 17px;
+    background: linear-gradient(102deg, #261d20f5 7%, #261d20cd 100%),
+        var(--market-hero, none) 76% 60% / cover #261d20;
 }
 .st-key-analytics_social [data-testid="stVerticalBlock"] { gap: 0; }
 .st-key-analytics_social [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
-.st-key-analytics_social [data-testid="stHorizontalBlock"] { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 0 !important; width: 100%; }
+.st-key-analytics_social [data-testid="stHorizontalBlock"] {
+    display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 5px !important; width: 100%;
+}
 .st-key-analytics_social [data-testid="stColumn"] { width: 100% !important; min-width: 0; }
-.st-key-analytics_social .analytics-label { margin: 0; color: #c4b1a2; font-size: 11px; line-height: 20px; height: 20px; text-align: center; white-space: nowrap; }
-.st-key-analytics_social .analytics-value { display: flex; align-items: center; justify-content: center; height: 32px; margin: 0; color: #f1dfca; font-size: 14px; font-weight: 600; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.st-key-analytics_like, .st-key-analytics_share { padding: 10px 3px; }
-.st-key-today_market_controls .st-key-analytics_social [data-testid="stButton"] button { height: 32px; min-height: 32px; padding: 0 4px; border: 1px solid #59463f; border-radius: 999px; background: #302326; color: #efddca; font-size: 11px; box-shadow: none; }
-.st-key-analytics_social [data-testid="stButton"] button p { margin: 0; font-size: 11px; font-weight: 600; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.st-key-today_market_controls .st-key-analytics_social [data-testid="stButton"] button:hover { background: #413033; border-color: #b1927a; }
-.st-key-analytics_social [data-testid="stButton"] button:focus-visible { outline: 2px solid #7e9484; outline-offset: 2px; }
-.st-key-analytics_social [data-testid="stButton"] button:disabled { color: #f8d9ab; background: #422d2e; opacity: 1; }
+.st-key-analytics_social .analytics-label,
+.st-key-analytics_social [data-testid="stButton"] button p {
+    margin: 0; color: #e6d8cc; font-size: 13px; font-weight: 650; line-height: 19px; text-align: center;
+}
+.st-key-analytics_social .analytics-value,
+.st-key-analytics_social [data-testid="stButton"] button strong {
+    display: block; margin: 2px 0 0; color: #fff0d9; font-size: clamp(21px, 5.8vw, 29px);
+    font-weight: 800; letter-spacing: -.04em; line-height: 1.18; font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.st-key-analytics_social .analytics-label { padding-top: 6px; }
+.st-key-today_market_controls .st-key-analytics_social [data-testid="stButton"] button {
+    min-height: 65px; padding: 4px 3px; border: 1px solid #655047; border-radius: 12px;
+    background: #372a2cd9; box-shadow: none;
+}
+.st-key-today_market_controls .st-key-analytics_social [data-testid="stButton"] button:hover { background: #483235; border-color: #b1927a; }
+.st-key-analytics_social [data-testid="stButton"] button:focus-visible { outline: 2px solid #e9c99c; outline-offset: 2px; }
+.st-key-analytics_social [data-testid="stButton"] button:disabled { background: #422d2e; opacity: 1; }
+@media (max-width: 365px) {
+    .st-key-analytics_social [data-testid="stHorizontalBlock"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
 .st-key-analytics_social [data-testid="stBaseButton-elementToolbar"] { visibility: visible; }
 .st-key-analytics_social [data-testid="stCode"] > div { opacity: 1; visibility: visible; }
 </style>
@@ -839,24 +845,24 @@ def render_analytics_social():
         today_column, total_column, like_column, share_column = st.columns(4, gap="small")
         with today_column:
             st.markdown(
-                f'<p class="analytics-label">오늘</p><p class="analytics-value">{count("today_visitors")}</p>',
+                f'<p class="analytics-label">오늘 방문</p><p class="analytics-value">{count("today_visitors")}</p>',
                 unsafe_allow_html=True,
             )
         with total_column:
             st.markdown(
-                f'<p class="analytics-label">누적</p><p class="analytics-value">{count("total_visitors")}</p>',
+                f'<p class="analytics-label">누적 방문</p><p class="analytics-value">{count("total_visitors")}</p>',
                 unsafe_allow_html=True,
             )
         with like_column:
             st.button(
-                f'👍 좋아요 {count("likes")}',
+                f'좋아요 **{count("likes")}**',
                 key="analytics_like", disabled=liked, on_click=like_analytics,
                 help="좋아요 완료" if liked else "좋아요",
                 use_container_width=True,
             )
         with share_column:
             st.button(
-                f'↗ 공유 {count("shares")}', key="analytics_share", on_click=share_analytics,
+                f'공유 **{count("shares")}**', key="analytics_share", on_click=share_analytics,
                 help="공유 링크 복사",
                 use_container_width=True,
             )
@@ -935,10 +941,6 @@ def render_today_market():
         if isinstance(price_basis, str):
             price_basis = datetime.fromisoformat(price_basis)
         snapshot_at = price_basis or generated_at
-        st.markdown(
-            '<div class="today-market-selection">실시간 축산 도매 시세표</div>',
-            unsafe_allow_html=True,
-        )
         st.caption(f"시세 기준 {snapshot_at.astimezone(MARKET_TIMEZONE):%m.%d %H:%M}")
         with st.container(key="today_market_image"):
             st.image(report_png, width="stretch")
@@ -948,19 +950,17 @@ def render_today_market():
 
 
 hero_image = Path(__file__).resolve().parent / "assets" / "landing" / "hanwoo-hero.webp"
-hero_style = ""
+hero_background_style = ""
 if hero_image.is_file():
     encoded_image = b64encode(hero_image.read_bytes()).decode("ascii")
-    hero_style = f' style="--market-hero: url(data:image/webp;base64,{encoded_image});"'
+    hero_background_style = f"<style>:root {{ --market-hero: url(data:image/webp;base64,{encoded_image}); }}</style>"
 
 with st.container(key="today_market_controls"):
     st.markdown(
         f"""
-        <section class="today-market" aria-labelledby="today-market-title"{hero_style}>
-            <div class="today-market-heading">
-                <p class="brand-label">도토리다판다</p>
-                <h1 id="today-market-title" class="today-market-title"><span>실시간 축산</span> <span>도매 시세표</span></h1>
-            </div>
+        {hero_background_style}
+        <section class="today-market" aria-labelledby="today-market-title">
+            <h1 id="today-market-title" class="today-market-title">도토리다판다</h1>
         </section>
         """,
         unsafe_allow_html=True,
@@ -1100,7 +1100,11 @@ button.addEventListener('click', async () => {
 
 st.markdown("""
 <style>
-.st-key-signup_analytics_panel { border: 1px solid #493832; border-radius: 19px; overflow: hidden; padding-bottom: 24px; background: #21191c; }
+.st-key-signup_analytics_panel {
+    border: 1px solid #59433a; border-radius: 19px; overflow: hidden; padding-bottom: 24px;
+    background: linear-gradient(160deg, #21191cfc 12%, #21191cdd 57%, #21191cbb 100%),
+        var(--market-hero, none) 88% 73% / cover #21191c;
+}
 .st-key-signup_analytics_panel [data-testid="stVerticalBlock"] { gap: 0; }
 .st-key-analytics_signup { margin: 0 24px; width: calc(100% - 48px) !important; }
 .st-key-analytics_signup a { display: flex; justify-content: center; align-items: center; width: 100%; min-height: 56px; border: 1px solid #886e5a; border-radius: 12px; background: #302426; color: #f3d7ad !important; font-size: 15px; font-weight: 700; text-decoration: none; box-shadow: none; }
