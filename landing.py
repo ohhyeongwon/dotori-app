@@ -920,35 +920,36 @@ def render_today_market():
         args=(not bool(selection),),
     )
     if not selection:
-        if st.session_state.get("today_market_waiting"):
-            st.session_state.today_market_waiting = False
-            st.rerun()
         return
 
     if st.session_state.pop("today_market_refresh_pending", False):
+        refresh_id = uuid4().hex[:12]
         details = {}
-        report = read_saved_market_report(read_diagnostics=details)
-        st.session_state.today_market_live_report = report
-        st.session_state.today_market_error = False
-        st.session_state.today_market_waiting = not recent_runtime_report(
-            report, details.get("source"),
-        )
-        if st.session_state.today_market_waiting:
-            market_workers().request_refresh(refresh_market_if_needed)
+        saved_report = read_saved_market_report(refresh_id, details)
 
-    if st.session_state.get("today_market_waiting"):
-        finish_market_refresh()
+        if recent_runtime_report(saved_report, details.get("source")):
+            st.session_state.today_market_live_report = saved_report
+            st.session_state.today_market_error = False
+        else:
+            # 30분을 넘긴 저장본은 참고용으로만 사용하고, 최신 조회 결과를 직접 기다려
+            # 성공한 새 PNG를 같은 실행에서 바로 화면에 반영한다.
+            if saved_report is not None:
+                st.session_state.today_market_live_report = saved_report
+                st.caption("최신 시세를 확인하고 있습니다. 잠시만 기다려 주세요.")
+            try:
+                with st.spinner("최신 축산 시세를 조회 중입니다."):
+                    live_report = refresh_market_report(refresh_id)
+                st.session_state.today_market_live_report = live_report
+                st.session_state.today_market_error = False
+            except Exception:
+                st.session_state.today_market_error = True
+                if saved_report is None:
+                    st.session_state.today_market_live_report = None
 
     report = st.session_state.get("today_market_live_report")
-    waiting = st.session_state.get("today_market_waiting", False)
-    if waiting:
+    if st.session_state.get("today_market_error"):
         if report:
-            st.caption("최신 시세 확인 중 · 저장된 시세표를 먼저 표시합니다.")
-        else:
-            st.caption("최신 시세 확인 중")
-    elif st.session_state.get("today_market_error"):
-        if report:
-            st.caption("최신 시세를 확인하지 못해 마지막으로 저장된 시세표를 표시합니다.")
+            st.caption("최신 시세를 확인하지 못해 마지막 정상 시세표를 표시합니다.")
         else:
             st.info("시세표를 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.")
 
@@ -961,8 +962,6 @@ def render_today_market():
         with st.container(key="today_market_image"):
             st.image(report_png, width="stretch")
             render_market_report_download(report_png, snapshot_at)
-    if waiting:
-        wait_for_market_refresh()
 
 
 hero_image = Path(__file__).resolve().parent / "assets" / "landing" / "hanwoo-hero.webp"
