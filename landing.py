@@ -980,6 +980,33 @@ with st.container(key="today_market_controls"):
         """,
         unsafe_allow_html=True,
     )
+    st.markdown("""
+<style>
+.st-key-analytics_kakao_top { margin: 4px 0 2px; }
+.st-key-analytics_kakao_top a {
+    display: flex; align-items: center; justify-content: center;
+    width: 100%; min-height: 56px; padding: 10px 16px;
+    border: 1px solid #f0cf9e; border-radius: 12px;
+    background: #e8c697; color: #271c1a !important;
+    font-size: 16px; font-weight: 800; text-decoration: none !important;
+    box-shadow: none;
+}
+.st-key-analytics_kakao_top a p { font-size: 16px; font-weight: 800; }
+.st-key-analytics_kakao_top a:hover { background: #f7ddb6; border-color: #fff0d9; }
+.kakao-top-note {
+    margin: 4px 0 10px; color: #cbb8a7;
+    font-size: 12px; line-height: 1.5; text-align: center;
+}
+</style>
+""", unsafe_allow_html=True)
+    st.link_button(
+        "고기 단가·상품 상담", KAKAO_CHAT_URL, key="analytics_kakao_top",
+        on_click=record_analytics_action, args=("kakao_click",), use_container_width=True,
+    )
+    st.markdown(
+        '<p class="kakao-top-note">카카오톡으로 바로 연결</p>',
+        unsafe_allow_html=True,
+    )
     render_today_market()
     render_analytics_social()
 
@@ -1143,20 +1170,6 @@ with st.container(key="signup_analytics_panel"):
         "금천미트 둘러보기", "https://www.ekcm.co.kr/", key="analytics_signup",
         on_click=record_analytics_action, args=("signup_click",), use_container_width=True,
     )
-
-# 선택형 카카오 상담
-st.markdown("""
-<style>
-.st-key-analytics_kakao { margin-top: 4px; margin-bottom: 12px; }
-.st-key-analytics_kakao a { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; padding: 10px 16px; border: 1px solid #776047; border-radius: 12px; background: #2b2223; color: #f5d791 !important; font-size: 15px; font-weight: 700; text-decoration: none !important; box-shadow: none; }
-.st-key-analytics_kakao a p { font-size: 15px; font-weight: 700; }
-.st-key-analytics_kakao a:hover { background: #3d2e2c; border-color: #efc881; }
-</style>
-""", unsafe_allow_html=True)
-st.link_button(
-    "1:1 카카오톡 상담", KAKAO_CHAT_URL, key="analytics_kakao",
-    on_click=record_analytics_action, args=("kakao_click",), use_container_width=True,
-)
 
 st.markdown("""
 <div class="service-footer">
