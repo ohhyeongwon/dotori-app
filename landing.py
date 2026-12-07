@@ -919,6 +919,32 @@ def render_today_market():
         on_click=toggle_today_market,
         args=(not bool(selection),),
     )
+    st.markdown("""
+<style>
+.st-key-analytics_kakao_top {
+    width: min(282px, calc(100% - 52px)) !important;
+    margin: -10px auto 18px;
+}
+.st-key-analytics_kakao_top a {
+    display: flex; align-items: center; justify-content: center;
+    min-height: 48px; padding: 8px 14px;
+    border: 1px solid #7e6555; border-radius: 12px;
+    background: #2b2022; color: #f3d3a4 !important;
+    font-size: 14px; font-weight: 750; text-decoration: none !important;
+    box-shadow: none;
+}
+.st-key-analytics_kakao_top a p { font-size: 14px; font-weight: 750; }
+.st-key-analytics_kakao_top a:hover { background: #3a2a2c; border-color: #c79c72; }
+</style>
+""", unsafe_allow_html=True)
+    st.link_button(
+        "고기 단가·상품 상담 · 카카오톡",
+        KAKAO_CHAT_URL,
+        key="analytics_kakao_top",
+        on_click=record_analytics_action,
+        args=("kakao_click",),
+        use_container_width=True,
+    )
     if not selection:
         return
 
@@ -978,33 +1004,6 @@ with st.container(key="today_market_controls"):
             <h1 id="today-market-title" class="today-market-title">도토리다판다</h1>
         </section>
         """,
-        unsafe_allow_html=True,
-    )
-    st.markdown("""
-<style>
-.st-key-analytics_kakao_top { margin: 4px 0 2px; }
-.st-key-analytics_kakao_top a {
-    display: flex; align-items: center; justify-content: center;
-    width: 100%; min-height: 56px; padding: 10px 16px;
-    border: 1px solid #f0cf9e; border-radius: 12px;
-    background: #e8c697; color: #271c1a !important;
-    font-size: 16px; font-weight: 800; text-decoration: none !important;
-    box-shadow: none;
-}
-.st-key-analytics_kakao_top a p { font-size: 16px; font-weight: 800; }
-.st-key-analytics_kakao_top a:hover { background: #f7ddb6; border-color: #fff0d9; }
-.kakao-top-note {
-    margin: 4px 0 10px; color: #cbb8a7;
-    font-size: 12px; line-height: 1.5; text-align: center;
-}
-</style>
-""", unsafe_allow_html=True)
-    st.link_button(
-        "고기 단가·상품 상담", KAKAO_CHAT_URL, key="analytics_kakao_top",
-        on_click=record_analytics_action, args=("kakao_click",), use_container_width=True,
-    )
-    st.markdown(
-        '<p class="kakao-top-note">카카오톡으로 바로 연결</p>',
         unsafe_allow_html=True,
     )
     render_today_market()
