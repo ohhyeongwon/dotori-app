@@ -938,7 +938,7 @@ def render_today_market():
 </style>
 """, unsafe_allow_html=True)
     st.link_button(
-        "고기 단가·상품 상담 · 카카오톡",
+        "1:1 톡톡 💬",
         KAKAO_CHAT_URL,
         key="analytics_kakao_top",
         on_click=record_analytics_action,
