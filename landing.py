@@ -922,23 +922,29 @@ def render_today_market():
     st.markdown("""
 <style>
 .st-key-analytics_kakao_top {
-    width: min(282px, calc(100% - 52px)) !important;
-    margin: -10px auto 18px;
+    width: fit-content !important;
+    margin: -8px auto 16px;
 }
 .st-key-analytics_kakao_top a {
-    display: flex; align-items: center; justify-content: center;
-    min-height: 48px; padding: 8px 14px;
-    border: 1px solid #7e6555; border-radius: 12px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    width: auto !important; min-height: 40px; padding: 6px 12px;
+    border: 1px solid #6f584b; border-radius: 10px;
     background: #2b2022; color: #f3d3a4 !important;
-    font-size: 14px; font-weight: 750; text-decoration: none !important;
+    font-size: 13px; font-weight: 750; text-decoration: none !important;
     box-shadow: none;
 }
-.st-key-analytics_kakao_top a p { font-size: 14px; font-weight: 750; }
-.st-key-analytics_kakao_top a:hover { background: #3a2a2c; border-color: #c79c72; }
+.st-key-analytics_kakao_top a::before {
+    content: "";
+    width: 22px; height: 22px; flex: 0 0 22px;
+    background: url("https://developers.kakao.com/assets/img/about/logos/kakaotalksharing/kakaotalk_sharing_btn_medium.png")
+        center / contain no-repeat;
+}
+.st-key-analytics_kakao_top a p { font-size: 13px; font-weight: 750; }
+.st-key-analytics_kakao_top a:hover { background: #3a2a2c; border-color: #9a765d; }
 </style>
 """, unsafe_allow_html=True)
     st.link_button(
-        "1:1 톡톡 💬",
+        "1:1 톡톡",
         KAKAO_CHAT_URL,
         key="analytics_kakao_top",
         on_click=record_analytics_action,
