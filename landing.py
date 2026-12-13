@@ -567,7 +567,7 @@ if not MARKET_REFRESH_LOGGER.handlers:
 MARKET_REFRESH_LOGGER.propagate = False
 
 MARKET_TIMEZONE = ZoneInfo("Asia/Seoul")
-MARKET_REPORT_MAX_AGE = 30 * 60
+# 하루에 한 번만 최신화한다. 같은 한국 날짜에 생성된 정상본은 하루 종일 재사용한다.
 
 
 class MarketWorkers:
@@ -591,8 +591,8 @@ def market_workers():
 def recent_runtime_report(report, source):
     if report is None or source != "runtime":
         return False
-    age = (datetime.now(MARKET_TIMEZONE) - report[1]).total_seconds()
-    return 0 <= age <= MARKET_REPORT_MAX_AGE
+    generated_at = report[1].astimezone(MARKET_TIMEZONE)
+    return generated_at.date() == datetime.now(MARKET_TIMEZONE).date()
 
 
 def refresh_market_if_needed():
@@ -963,8 +963,8 @@ def render_today_market():
             st.session_state.today_market_live_report = saved_report
             st.session_state.today_market_error = False
         else:
-            # 30분을 넘긴 저장본은 참고용으로만 사용하고, 최신 조회 결과를 직접 기다려
-            # 성공한 새 PNG를 같은 실행에서 바로 화면에 반영한다.
+            # 오늘자 정상본이 없을 때만 하루 한 번 최신 조회한다.
+            # 성공한 새 PNG는 그날 하루 동안 그대로 재사용한다.
             if saved_report is not None:
                 st.session_state.today_market_live_report = saved_report
                 st.caption("최신 시세를 확인하고 있습니다. 잠시만 기다려 주세요.")
