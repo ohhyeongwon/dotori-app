@@ -1,6 +1,7 @@
 """금천미트 상품 소스를 공통 형식으로 조회해 kg당 가격을 계산한다."""
 
 import logging
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -199,8 +200,9 @@ def fetch_goods_products(goods_numbers):
         return {"status": "error", "items": []}
 
 
-def _select_category_product(source, input_order):
-    response = fetch_category_products(source["category_no"])
+def _select_category_product(source, input_order, response=None):
+    if response is None:
+        response = fetch_category_products(source["category_no"])
     diagnostics = {
         "source": source["category_no"], "status": response["status"],
         "total_count": len(response["items"]), "filter_match_count": 0,
@@ -247,7 +249,12 @@ def _select_fixed_product(source, input_order, items_by_goods_no):
 
 
 def get_market_prices(sources):
-    """카테고리·고정 상품 소스를 합쳐 kg당 가격 오름차순으로 반환한다."""
+    """카테고리·고정 상품 소스를 합쳐 kg당 가격 오름차순으로 반환한다.
+
+    캐시가 비어 있는 첫 조회에서도 카테고리 API를 순차 호출하지 않도록,
+    동일 카테고리는 한 번만 묶고 최대 6개씩 병렬 조회한다.
+    결과 정렬·필터·진단 순서는 기존 input_order를 그대로 유지한다.
+    """
     products = []
     diagnostics = []
     goods_sources = [source for source in sources if source["type"] == "goods"]
@@ -260,9 +267,45 @@ def get_market_prices(sources):
         str(item.get("goodsNo")): item for item in fixed_response["items"]
     } if fixed_response["status"] == "ok" else {}
 
+    category_keys = []
+    for source in sources:
+        if source["type"] != "category":
+            continue
+        key = source["category_no"]
+        if key not in category_keys:
+            category_keys.append(key)
+
+    category_responses = {}
+    if category_keys:
+        worker_count = min(6, len(category_keys))
+        MARKET_REFRESH_LOGGER.info(
+            "stage=category_prefetch status=start unique_categories=%s workers=%s",
+            len(category_keys), worker_count,
+        )
+        with ThreadPoolExecutor(max_workers=worker_count, thread_name_prefix="market-category") as executor:
+            futures = {
+                executor.submit(fetch_category_products, key): key
+                for key in category_keys
+            }
+            for future in as_completed(futures):
+                key = futures[future]
+                try:
+                    category_responses[key] = future.result()
+                except Exception:
+                    MARKET_REFRESH_LOGGER.exception(
+                        "stage=category_prefetch status=failed category=%s", key,
+                    )
+                    category_responses[key] = {"status": "error", "items": []}
+        MARKET_REFRESH_LOGGER.info(
+            "stage=category_prefetch status=complete unique_categories=%s",
+            len(category_keys),
+        )
+
     for input_order, source in enumerate(sources):
         if source["type"] == "category":
-            selected, source_diagnostics = _select_category_product(source, input_order)
+            selected, source_diagnostics = _select_category_product(
+                source, input_order, category_responses.get(source["category_no"]),
+            )
         elif source["type"] == "goods":
             selected, source_diagnostics = _select_fixed_product(
                 source, input_order, fixed_items,
