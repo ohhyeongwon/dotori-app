@@ -883,7 +883,7 @@ def render_analytics_social():
                 use_container_width=True,
             )
         if st.session_state.get("analytics_share_visible", False):
-            st.code(st.context.url or "https://dotori-dapanda.streamlit.app/", language=None, wrap_lines=True)
+            st.code("https://dotoridapanda.co.kr", language=None, wrap_lines=True)
 
 
 def finish_market_refresh():
