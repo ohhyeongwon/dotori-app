@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: dotoridapanda
+    runtime: docker
+    repo: https://github.com/ohhyeongwon/dotori-app
+    branch: main
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    autoDeployTrigger: commit
+    domains:
+      - dotoridapanda.co.kr
