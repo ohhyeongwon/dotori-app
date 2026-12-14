@@ -13,11 +13,34 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Visit public app
+      - name: Verify live Streamlit controls in Chrome
         run: |
-          set -euo pipefail
-          url="https://dotori-dapanda.streamlit.app/"
-          code="$(curl -L             --retry 2             --retry-delay 5             --connect-timeout 10             --max-time 30             -A "Mozilla/5.0 (compatible; DotoriKeepAlive/1.0)"             -o /tmp/app.html             -sS             -w "%{http_code}"             "$url")"
-          echo "HTTP $code"
-          test "$code" -ge 200
-          test "$code" -lt 500
+          python3 -m pip install --quiet playwright
+          python3 - <<'PY'
+          import re
+          import time
+          from playwright.sync_api import sync_playwright
+
+          with sync_playwright() as pw:
+              browser = pw.chromium.launch(channel="chrome", headless=True)
+              page = browser.new_page(locale="ko-KR")
+              response = page.goto("https://dotori-dapanda.streamlit.app/", wait_until="domcontentloaded")
+              if not response or not response.ok:
+                  raise RuntimeError("Streamlit request failed")
+              deadline = time.monotonic() + 60
+              woke = False
+              while time.monotonic() < deadline:
+                  for frame in page.frames:
+                      if frame.is_detached():
+                          continue
+                      if frame.get_by_role("button", name="오늘 시세표 보기").first.is_visible():
+                          print("Landing page rendered")
+                          browser.close()
+                          raise SystemExit(0)
+                      wake = frame.get_by_role("button", name=re.compile("wake.*app", re.I)).first
+                      if not woke and frame.url.startswith("https://dotori-dapanda.streamlit.app/") and wake.is_visible():
+                          wake.click(timeout=5000)
+                          woke = True
+                  page.wait_for_timeout(1500)
+              raise RuntimeError("Price button not visible after 60 seconds")
+          PY
