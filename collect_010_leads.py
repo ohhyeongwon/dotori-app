@@ -4,6 +4,7 @@ import json
 import os
 import re
 import time
+import signal
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
@@ -23,7 +24,7 @@ def search(key, site, area, term):
     query = urlencode({"query": f"site:{site} {place} {term}", "size": 50})
     req = Request("https://dapi.kakao.com/v2/search/web?" + query,
                   headers={"Authorization": "KakaoAK " + key})
-    with build_opener(NoRedirect()).open(req, timeout=8) as response:
+    with build_opener(NoRedirect()).open(req, timeout=6) as response:
         docs = json.load(response)["documents"]
     if not isinstance(docs, list):
         raise ValueError("invalid response")
@@ -74,6 +75,10 @@ def check(doc, area, site):
     return "eligible", clean_title(title.replace(area, " "))
 
 
+def interrupt(signum, frame):
+    raise TimeoutError("request time budget exhausted")
+
+
 def main():
     key = os.getenv("KAKAO_REST_API_KEY","").strip()
     if not key:
@@ -83,7 +88,10 @@ def main():
     total = [0]*5
     ok = 0
     deadline = time.monotonic() + 480
-    for site in SITES:
+    signal.signal(signal.SIGALRM, interrupt)
+    attempts = 0
+    visited = set()
+    for site in [*EXTRA, "daangn.com"]:
         if time.monotonic() >= deadline:
             print("SKIPPED",site,flush=True)
             continue
@@ -91,11 +99,19 @@ def main():
         success = errors = 0
         counts = [0]*5
         for term in ["주방"] + EXTRA.get(site, []):
-            for area in AREAS:
-                if time.monotonic() >= deadline:
+            areas = (AREAS[:6] if site == "daangn.com" else AREAS) if term == "주방" else ["분당","용인"]
+            for area in areas:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or attempts >= 54:
                     break
                 try:
-                    docs = search(key, site, area, term)
+                    attempts += 1
+                    visited.add(site)
+                    signal.setitimer(signal.ITIMER_REAL, min(6, remaining))
+                    try:
+                        docs = search(key, site, area, term)
+                    finally:
+                        signal.setitimer(signal.ITIMER_REAL, 0)
                     for doc in docs:
                         state, label = check(doc, area, site)
                         counts[0] += 1
@@ -121,12 +137,13 @@ def main():
                     if code in (401,403,429):
                         deadline = 0
                         break
-                time.sleep(.3)
+                time.sleep(max(0, min(.25, deadline - time.monotonic())))
         ok += success
         total = [a+b for a,b in zip(total,counts)]
         print(site, "success", success, "errors", errors, "raw irrelevant blocked generic kept", *counts, "added",len(found)-before, flush=True)
     if time.monotonic() >= deadline:
         print("PARTIAL search interrupted; counts cover processed responses only", flush=True)
+    print("ATTEMPTS", attempts, "UNQUERIED", sorted(set(SITES)-visited), flush=True)
     if not ok:
         raise SystemExit("all searches failed")
     lines = [line for score,line in sorted(found.values(), key=lambda v:-v[0])][:50]
