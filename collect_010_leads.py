@@ -10,7 +10,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 AREAS = "정자동 수내동 서현동 구미동 궁내동 야탑동 성남 분당 용인 처인구 모현읍 왕산리".split()
 SITES = "findjob.co.kr alba.co.kr kyocar.co.kr daangn.com foodnjob.com".split()
-FOOD = re.compile("식당|정육|갈비|한식|고기|음식점|주방|국밥|치킨|족발|분식|도시락|식육|삼겹살|돈까스|돈가스|김밥|뷔페|급식|피자|육가공")
+FOOD = re.compile("식당|고깃집|정육|갈비|한식|고기|음식점|주방|국밥|치킨|족발|분식|도시락|식육|삼겹살|돈까스|돈가스|김밥|뷔페|급식|피자|육가공")
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -18,9 +18,9 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def search(key, site, area):
+def search(key, site, area, term):
     place = "분당 " + area if area.endswith("동") else "용인 " + area if area in ("왕산리","모현읍","처인구") else area
-    query = urlencode({"query": f"site:{site} {place} 주방", "size": 50})
+    query = urlencode({"query": f"site:{site} {place} {term}", "size": 50})
     req = Request("https://dapi.kakao.com/v2/search/web?" + query,
                   headers={"Authorization": "KakaoAK " + key})
     with build_opener(NoRedirect()).open(req, timeout=8) as response:
@@ -35,20 +35,43 @@ def clean_title(title):
     return ' '.join(re.findall('[가-힣a-zA-Z]+', title))
 
 
-def candidate(doc, area, site):
+BLOCK = "공공기관 관공서 학교 어린이집 유치원 병원 요양원 요양병원 편의점 물류센터 택배 배달대행 사무직 경리 청소 미화 경비".split()
+EXTRA = {"findjob.co.kr": ["식당", "삼겹살"], "alba.co.kr": ["정육", "식육점"],
+         "foodnjob.com": ["고깃집", "갈비"]}
+ROLE = re.compile(r'가족같|주방|직원|채용|모집|구함|구인|홀서빙|홀전담|서빙|설거지|설겆이|조리사|알바|파트타임|아르바이트|매니저|직영점에서|일하실|함께할|함께하실|정규직|급구|근무|찬모|시급|월급|급여|보조|직원을|카운터|홀직원|홀담당|배우실|주말|평일')
+GENERIC = set("한식 식당 정육점 정육 고깃집 고기집 갈비 삼겹살 식육점 한식당 일반음식점 음식점 맛집 본점 홀 홀매장 매장 전문점 신규 오픈 신규오픈 남 여 남녀 종일 오전 오후 야간 초보 가능 경력 무관 경기 경기도 용인시 성남시 분당구 분당 성남 용인 정자 수내 미금 판교 야탑 서현 정자역 수내역 서현역 야탑역 분당점 정자점 구미점 야탑점 판교점 서현점 수내점".split()+AREAS)
+
+
+def rank(label):
+    prefix = ROLE.split(label, 1)[0].strip()
+    prefix = re.sub(r'에서$|에서는$', '', prefix).strip()
+    tokens = [s for s in prefix.split() if len(s)>1 and s not in GENERIC
+              and not s.endswith(('동','역','구에서','요일','환영','우대','지점'))]
+    if not tokens:
+        return 0, label
+    branch = re.search(r'\S{2,}점(?=\s|$)', prefix)
+    if branch and branch.start()>0 and any(t in prefix[:branch.start()] for t in tokens) and len(prefix)<=32:
+        return 3, prefix[:branch.end()]
+    if any(re.search(r'.+(갈비|정육점|식당|국밥|삼겹살|치킨|고깃집|한우|돈까스|분식|족발|김밥|식육점)$', s) for s in tokens):
+        return 2, prefix
+    return 1, label
+
+
+def check(doc, area, site):
     host = urlsplit(doc["url"]).hostname or ""
     if host != site and not host.endswith("." + site):
-        return
-    title, body = [html.unescape(re.sub("<[^>]+>", " ", doc[k]))
+        return "irrelevant", ""
+    title, body = [html.unescape(re.sub("<[^>]*>", "", doc[k]))
                    for k in ("title","contents")]
     text = title + " " + body
     if area not in text or not FOOD.search(text):
-        return
+        return "irrelevant", ""
     if area.endswith("동") and "성남" not in text and "분당" not in text:
-        return
-    label = clean_title(title.replace(area, " "))
-    if label:
-        return label
+        return "irrelevant", ""
+    compact = re.sub(r'\s+', '', text)
+    if any(s in compact for s in BLOCK):
+        return "blocked", ""
+    return "eligible", clean_title(title.replace(area, " "))
 
 
 def main():
@@ -56,36 +79,54 @@ def main():
     if not key:
         raise SystemExit("KAKAO_REST_API_KEY missing")
     found = {}
+    exclude = os.getenv("EXCLUDE_GENERIC","true").lower() != "false"
+    total = [0]*5
     ok = 0
     for site in SITES:
         before = len(found)
-        success = errors = hits = 0
-        for area in AREAS:
-            try:
-                docs = search(key, site, area)
-                hits += len(docs)
-                for doc in docs:
-                    label = candidate(doc, area, site)
-                    if label:
-                        found.setdefault((area, label), site)
-                success += 1
-            except Exception as exc:
-                errors += 1
-                code = getattr(exc, "code", None)
-                print(site, area, type(exc).__name__, code)
-                if code in (401,403,429):
-                    raise SystemExit("API authorization or quota error")
-            time.sleep(.3)
+        success = errors = 0
+        counts = [0]*5
+        for term in ["주방"] + EXTRA.get(site, []):
+            for area in AREAS:
+                try:
+                    docs = search(key, site, area, term)
+                    for doc in docs:
+                        state, label = check(doc, area, site)
+                        counts[0] += 1
+                        if state == "irrelevant":
+                            counts[1] += 1
+                            continue
+                        if state == "blocked":
+                            counts[2] += 1
+                            continue
+                        score, name = rank(label)
+                        if not name or (exclude and not score):
+                            counts[3] += 1
+                            continue
+                        counts[4] += 1
+                        ident = (area, name.replace(" ", "").casefold())
+                        if ident not in found or score > found[ident][0]:
+                            found[ident] = score, f"{area} {name}"
+                    success += 1
+                except Exception as exc:
+                    errors += 1
+                    code = getattr(exc, "code", None)
+                    print(site, area, term, type(exc).__name__, code)
+                    if code in (401,403,429):
+                        raise SystemExit("API authorization or quota error")
+                time.sleep(.3)
         ok += success
-        print(site, "success", success, "errors", errors, "hits", hits, "unique_added", len(found)-before)
+        total = [a+b for a,b in zip(total,counts)]
+        print(site, "success", success, "errors", errors, "raw irrelevant blocked generic kept", *counts, "added",len(found)-before)
     if not ok:
         raise SystemExit("all searches failed")
-    lines = [f"{area} {title}" for area, title in found][:50]
-    print("matched_unique", len(found), "review_titles", len(lines))
-    for line in lines[:5]:
-        print("PREVIEW", line)
+    lines = [line for score,line in sorted(found.values(), key=lambda v:-v[0])][:50]
+    print("TOTAL raw irrelevant blocked generic kept", *total, "unique",len(found),"review",len(lines))
     if lines:
-        Path("review.txt").write_text("\n".join(lines)+"\n", encoding="utf-8")
+        out = Path("review.txt")
+        out.write_text("\n".join(lines)+"\n", encoding="utf-8")
+        for line in out.read_text(encoding="utf-8").splitlines()[:10]:
+            print("PREVIEW",line)
 
 
 if __name__ == "__main__":
