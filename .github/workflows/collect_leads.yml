@@ -35,6 +35,7 @@ jobs:
       - name: Run Kakao search
         if: steps.daily.outputs.cache-hit != 'true'
         env:
+          DETAIL_CHECK: ${{ github.event.head_commit.message == 'Sample public HTML coverage once 1218' && 'once' || 'off' }}
           KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
         run: python collect_010_leads.py
       - uses: actions/upload-artifact@v4

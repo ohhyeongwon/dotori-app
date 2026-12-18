@@ -102,11 +102,87 @@ def display_count(doc):
                for _ in re.finditer(pattern, html.unescape(re.sub('<[^>]*>', '', doc[field]))))
 
 
+def allowed(url, site):
+    u = urlsplit(url)
+    return (u.scheme in ('http','https') and not u.username and not u.password
+            and u.port in (None,80,443) and (u.hostname==site or (u.hostname or '').endswith('.'+site))
+            and '\\' not in u.netloc)
+
+
+def inspect_page(site, url):
+    from urllib.error import HTTPError
+    class LocalRedirect(HTTPRedirectHandler):
+        max_redirections = 3
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            if allowed(newurl,site) and not re.search('login|signin',newurl,re.I):
+                return super().redirect_request(req,fp,code,msg,headers,newurl)
+            return None
+    if not allowed(url,site):
+        return 'invalid_url'
+    try:
+        with build_opener(LocalRedirect()).open(url,timeout=5) as response:
+            if 'html' not in response.headers.get_content_type():
+                return 'non_html'
+            buf = response.read(3000001)
+            if len(buf)>3000000:
+                return 'oversize'
+            enc = response.headers.get_content_charset() or ('cp949' if re.search(b'euc-kr|cp949',buf[:4096],re.I) else 'utf8')
+            page = response.status
+            raw = buf.decode(enc,'replace')
+    except HTTPError as e:
+        if 300<=e.code<400 and re.search('login|signin',e.headers.get('Location',''),re.I):
+            return 'login_redirect'
+        return 'http_'+str(e.code)
+    text = html.unescape(re.sub('<[^>]+>', ' ', re.sub(r'(?is)<!--.*?-->|<(script|style)\b.*?</\1>', ' ', raw)))
+    def has(prefix):
+        return bool(re.search(r'(?<!\d)'+prefix+r'[-. \t]?\d{3,4}[-. \t]?\d{4}(?!\d)',html.unescape(raw)))
+    flags = [str(page)]
+    if has('010'):
+        flags.append('010')
+    if has('050[0-9]?'):
+        flags.append('050')
+    if re.search('안심번호|안심전화',text):
+        flags.append('relay_label')
+    if re.search(r'로그인\s*(후|이 필요|해야|하셔야)',text):
+        flags.append('login_hint')
+    if re.search('마감된 공고|삭제된 공고|종료된 공고|존재하지 않는 공고',text):
+        flags.append('expired_hint')
+    if re.search(r'(?i)enable javascript|javascript is required|자바스크립트.{0,12}활성화',raw):
+        flags.append('js_hint')
+    if re.search(r'전화번호\s*(보기|확인)|연락처\s*(보기|확인)',text):
+        flags.append('reveal_button')
+    if re.search(r'(?i)JobPosting|채용상세|공고상세|모집.?근무조건|근무환경|모집조건',raw):
+        flags.append('detail_hint')
+    return '+'.join(flags)
+
+
+def audit(ordered, links):
+    from collections import Counter
+    counts = Counter()
+    seen = set()
+    for key in ordered[:20]:
+        site,url = links[key]
+        if url in seen:
+            continue
+        seen.add(url)
+        try:
+            signal.setitimer(signal.ITIMER_REAL,5)
+            status = inspect_page(site,url)
+        except Exception as exc:
+            status = type(exc).__name__
+        finally:
+            signal.setitimer(signal.ITIMER_REAL,0)
+        counts[status] += 1
+        time.sleep(.35)
+    print('AUDIT',len(seen),dict(counts),flush=True)
+
+
 def main():
     key = os.getenv("KAKAO_REST_API_KEY","").strip()
     if not key:
         raise SystemExit("KAKAO_REST_API_KEY missing")
     found = {}
+    links = {}
     with_display = set()
     occurrences = kept_occurrences = 0
     stamp = datetime.now(ZoneInfo('Asia/Seoul')).strftime('%m.%d.AI')
@@ -163,6 +239,7 @@ def main():
                             kept_occurrences += n
                             with_display.add(ident)
                         if ident not in found or score > found[ident][0]:
+                            links[ident] = (site, doc["url"])
                             found[ident] = score, f"{name} / {area} {stamp}"
                     success += 1
                 except Exception as exc:
@@ -182,6 +259,8 @@ def main():
     if not ok:
         raise SystemExit("all searches failed")
     ordered = sorted(found, key=lambda k: -found[k][0])
+    if os.getenv("DETAIL_CHECK") == "once":
+        audit(ordered,links)
     lines = [found[k][1] for k in ordered[:50]]
     missing = [found[k][1] for k in ordered if k not in with_display]
     print("DISPLAY raw_occurrences", occurrences, "kept_occurrences", kept_occurrences,
