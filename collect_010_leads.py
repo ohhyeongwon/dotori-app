@@ -30,6 +30,11 @@ def search(key, site, area):
     return docs
 
 
+def clean_title(title):
+    title = re.sub(r'\(?\d+(?:[.,:~/-]\d+)*\)?\s*(?:만원|원|명|인|시간|시|분|일|개월|년|호|층|건|개|주|번|kg|km|m)?', ' ', title, flags=re.I)
+    return ' '.join(re.findall('[가-힣a-zA-Z]+', title))
+
+
 def candidate(doc, area, site):
     host = urlsplit(doc["url"]).hostname or ""
     if host != site and not host.endswith("." + site):
@@ -41,7 +46,7 @@ def candidate(doc, area, site):
         return
     if area.endswith("동") and "성남" not in text and "분당" not in text:
         return
-    label = " ".join(re.findall("[가-힣a-zA-Z]+", title))
+    label = clean_title(title.replace(area, " "))
     if label:
         return label
 
@@ -53,6 +58,7 @@ def main():
     found = {}
     ok = 0
     for site in SITES:
+        before = len(found)
         success = errors = hits = 0
         for area in AREAS:
             try:
@@ -61,7 +67,7 @@ def main():
                 for doc in docs:
                     label = candidate(doc, area, site)
                     if label:
-                        found.setdefault(label, area)
+                        found.setdefault((area, label), site)
                 success += 1
             except Exception as exc:
                 errors += 1
@@ -71,11 +77,13 @@ def main():
                     raise SystemExit("API authorization or quota error")
             time.sleep(.3)
         ok += success
-        print(site, "success", success, "errors", errors, "hits", hits)
+        print(site, "success", success, "errors", errors, "hits", hits, "unique_added", len(found)-before)
     if not ok:
         raise SystemExit("all searches failed")
-    lines = [f"{area} {title}" for title, area in found.items()][:50]
-    print("review_titles", len(lines))
+    lines = [f"{area} {title}" for area, title in found][:50]
+    print("matched_unique", len(found), "review_titles", len(lines))
+    for line in lines[:5]:
+        print("PREVIEW", line)
     if lines:
         Path("review.txt").write_text("\n".join(lines)+"\n", encoding="utf-8")
 

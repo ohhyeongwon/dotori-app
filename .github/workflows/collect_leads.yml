@@ -1,5 +1,8 @@
 name: Kakao food business listing review
 on:
+  push:
+    branches: [kakao-listing-review-1218]
+    paths: ['collect_010_leads.py', '.github/workflows/collect_leads.yml']
   schedule:
     - cron: '0 23 * * *'
   workflow_dispatch:
@@ -22,17 +25,19 @@ jobs:
       - name: Determine Korean date
         run: echo "DAY=$(TZ=Asia/Seoul date +%F)" >> "$GITHUB_ENV"
       - uses: actions/cache@v4
+        if: github.event_name == 'schedule'
         id: daily
         with:
           path: review.txt
           key: listing-review-${{ env.DAY }}-v1
-      - if: steps.daily.outputs.cache-hit != 'true'
+      - name: Run Kakao search
+        if: steps.daily.outputs.cache-hit != 'true'
         env:
           KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
         run: python collect_010_leads.py
       - uses: actions/upload-artifact@v4
         with:
-          name: public-listings-${{ env.DAY }}
+          name: public-listings-${{ env.DAY }}-${{ github.run_attempt }}
           path: review.txt
           if-no-files-found: ignore
           retention-days: 1
