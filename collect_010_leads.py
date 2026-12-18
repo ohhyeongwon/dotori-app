@@ -1,5 +1,6 @@
 """Public food-business listing review. Never exports personal phone numbers."""
 import html
+import unicodedata
 import json
 import os
 import re
@@ -43,7 +44,20 @@ ROLE = re.compile(r'가족같|주방|직원|채용|모집|구함|구인|홀서�
 GENERIC = set("한식 식당 정육점 정육 고깃집 고기집 갈비 삼겹살 식육점 한식당 일반음식점 음식점 맛집 본점 홀 홀매장 매장 전문점 신규 오픈 신규오픈 남 여 남녀 종일 오전 오후 야간 초보 가능 경력 무관 경기 경기도 용인시 성남시 분당구 분당 성남 용인 정자 수내 미금 판교 야탑 서현 정자역 수내역 서현역 야탑역 분당점 정자점 구미점 야탑점 판교점 서현점 수내점".split()+AREAS)
 
 
+HEAD = re.compile(r'^(?:(?:경기도?|성남시?|용인시?|분당구?|'+ '|'.join(AREAS) +
+                  r')(?=\s)|초보\s*(?:부터|가능|환영|우대)?|경력\s*(?:무관|자우대|우대)|신규\s*오픈|급구|긴급|남녀무관|나이무관|학력무관|최고대우)\s*')
+
+
+def strip_head(label):
+    while True:
+        short = HEAD.sub('', label, count=1).strip()
+        if short == label:
+            return short
+        label = short
+
+
 def rank(label):
+    label = strip_head(label)
     prefix = ROLE.split(label, 1)[0].strip()
     prefix = re.sub(r'에서$|에서는$', '', prefix).strip()
     tokens = [s for s in prefix.split() if len(s)>1 and s not in GENERIC
@@ -55,7 +69,7 @@ def rank(label):
         return 3, prefix[:branch.end()]
     if any(re.search(r'.+(갈비|정육점|식당|국밥|삼겹살|치킨|고깃집|한우|돈까스|분식|족발|김밥|식육점)$', s) for s in tokens):
         return 2, prefix
-    return 1, label
+    return 1, prefix
 
 
 def check(doc, area, site):
@@ -72,7 +86,7 @@ def check(doc, area, site):
     compact = re.sub(r'\s+', '', text)
     if any(s in compact for s in BLOCK):
         return "blocked", ""
-    return "eligible", clean_title(title.replace(area, " "))
+    return "eligible", clean_title(unicodedata.normalize("NFKC", title))
 
 
 def interrupt(signum, frame):
@@ -84,6 +98,7 @@ def main():
     if not key:
         raise SystemExit("KAKAO_REST_API_KEY missing")
     found = {}
+    local_keys = set()
     exclude = os.getenv("EXCLUDE_GENERIC","true").lower() != "false"
     total = [0]*5
     ok = 0
@@ -91,7 +106,7 @@ def main():
     signal.signal(signal.SIGALRM, interrupt)
     attempts = 0
     visited = set()
-    for site in [*EXTRA, "daangn.com"]:
+    for site in EXTRA:
         if time.monotonic() >= deadline:
             print("SKIPPED",site,flush=True)
             continue
@@ -126,7 +141,10 @@ def main():
                             counts[3] += 1
                             continue
                         counts[4] += 1
-                        ident = (area, name.replace(" ", "").casefold())
+                        ident = name.replace(" ", "").casefold()
+                        local_keys.add((area, ident))
+                        if not ident:
+                            continue
                         if ident not in found or score > found[ident][0]:
                             found[ident] = score, f"{area} {name}"
                     success += 1
@@ -147,6 +165,7 @@ def main():
     if not ok:
         raise SystemExit("all searches failed")
     lines = [line for score,line in sorted(found.values(), key=lambda v:-v[0])][:50]
+    print("MERGE area_keys",len(local_keys),"cross_area_removed",len(local_keys)-len(found))
     print("TOTAL raw irrelevant blocked generic kept", *total, "unique",len(found),"review",len(lines))
     if lines:
         out = Path("review.txt")
