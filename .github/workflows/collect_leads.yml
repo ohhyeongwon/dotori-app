@@ -28,8 +28,10 @@ jobs:
         if: github.event_name == 'schedule'
         id: daily
         with:
-          path: review.txt
-          key: listing-review-${{ env.DAY }}-v1
+          path: |
+            review.txt
+            review_no_phone.txt
+          key: listing-review-${{ env.DAY }}-v2
       - name: Run Kakao search
         if: steps.daily.outputs.cache-hit != 'true'
         env:
@@ -38,6 +40,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: public-listings-${{ env.DAY }}-${{ github.run_attempt }}
-          path: review.txt
+          path: |
+            review.txt
+            review_no_phone.txt
           if-no-files-found: ignore
           retention-days: 1

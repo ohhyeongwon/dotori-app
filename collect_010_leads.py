@@ -5,6 +5,8 @@ import json
 import os
 import re
 import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import signal
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
@@ -93,11 +95,21 @@ def interrupt(signum, frame):
     raise TimeoutError("request time budget exhausted")
 
 
+def display_count(doc):
+    """Count complete mobile-shaped occurrences without retaining contact values."""
+    pattern = r'(?<!\d)010[-\s.]?[0-9]{4}[-\s.]?[0-9]{4}(?!\d)'
+    return sum(1 for field in ('title', 'contents')
+               for _ in re.finditer(pattern, html.unescape(re.sub('<[^>]*>', '', doc[field]))))
+
+
 def main():
     key = os.getenv("KAKAO_REST_API_KEY","").strip()
     if not key:
         raise SystemExit("KAKAO_REST_API_KEY missing")
     found = {}
+    with_display = set()
+    occurrences = kept_occurrences = 0
+    stamp = datetime.now(ZoneInfo('Asia/Seoul')).strftime('%m.%d.AI')
     local_keys = set()
     exclude = os.getenv("EXCLUDE_GENERIC","true").lower() != "false"
     total = [0]*5
@@ -128,6 +140,8 @@ def main():
                     finally:
                         signal.setitimer(signal.ITIMER_REAL, 0)
                     for doc in docs:
+                        n = display_count(doc)
+                        occurrences += n
                         state, label = check(doc, area, site)
                         counts[0] += 1
                         if state == "irrelevant":
@@ -145,8 +159,11 @@ def main():
                         local_keys.add((area, ident))
                         if not ident:
                             continue
+                        if n:
+                            kept_occurrences += n
+                            with_display.add(ident)
                         if ident not in found or score > found[ident][0]:
-                            found[ident] = score, f"{area} {name}"
+                            found[ident] = score, f"{name} / {area} {stamp}"
                     success += 1
                 except Exception as exc:
                     errors += 1
@@ -164,13 +181,18 @@ def main():
     print("ATTEMPTS", attempts, "UNQUERIED", sorted(set(SITES)-visited), flush=True)
     if not ok:
         raise SystemExit("all searches failed")
-    lines = [line for score,line in sorted(found.values(), key=lambda v:-v[0])][:50]
+    ordered = sorted(found, key=lambda k: -found[k][0])
+    lines = [found[k][1] for k in ordered[:50]]
+    missing = [found[k][1] for k in ordered if k not in with_display]
+    print("DISPLAY raw_occurrences", occurrences, "kept_occurrences", kept_occurrences,
+          "titles_with_display",len(with_display),"no_display",len(missing))
+    Path("review_no_phone.txt").write_text("".join(x+"\n" for x in missing),encoding="utf-8")
     print("MERGE area_keys",len(local_keys),"cross_area_removed",len(local_keys)-len(found))
     print("TOTAL raw irrelevant blocked generic kept", *total, "unique",len(found),"review",len(lines))
     if lines:
         out = Path("review.txt")
         out.write_text("\n".join(lines)+"\n", encoding="utf-8")
-        for line in out.read_text(encoding="utf-8").splitlines()[:10]:
+        for line in out.read_text(encoding="utf-8").splitlines()[:5]:
             print("PREVIEW",line)
 
 
