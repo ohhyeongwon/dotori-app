@@ -82,12 +82,18 @@ def main():
     exclude = os.getenv("EXCLUDE_GENERIC","true").lower() != "false"
     total = [0]*5
     ok = 0
+    deadline = time.monotonic() + 480
     for site in SITES:
+        if time.monotonic() >= deadline:
+            print("SKIPPED",site,flush=True)
+            continue
         before = len(found)
         success = errors = 0
         counts = [0]*5
         for term in ["주방"] + EXTRA.get(site, []):
             for area in AREAS:
+                if time.monotonic() >= deadline:
+                    break
                 try:
                     docs = search(key, site, area, term)
                     for doc in docs:
@@ -111,13 +117,16 @@ def main():
                 except Exception as exc:
                     errors += 1
                     code = getattr(exc, "code", None)
-                    print(site, area, term, type(exc).__name__, code)
+                    print(site, area, term, type(exc).__name__, code, flush=True)
                     if code in (401,403,429):
-                        raise SystemExit("API authorization or quota error")
+                        deadline = 0
+                        break
                 time.sleep(.3)
         ok += success
         total = [a+b for a,b in zip(total,counts)]
-        print(site, "success", success, "errors", errors, "raw irrelevant blocked generic kept", *counts, "added",len(found)-before)
+        print(site, "success", success, "errors", errors, "raw irrelevant blocked generic kept", *counts, "added",len(found)-before, flush=True)
+    if time.monotonic() >= deadline:
+        print("PARTIAL search interrupted; counts cover processed responses only", flush=True)
     if not ok:
         raise SystemExit("all searches failed")
     lines = [line for score,line in sorted(found.values(), key=lambda v:-v[0])][:50]
