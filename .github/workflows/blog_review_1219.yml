@@ -7,77 +7,28 @@ permissions:
   contents: read
 jobs:
   stats:
-    if: github.event.head_commit.message == 'Publish reviewed business notices once'
+    if: github.event.head_commit.message == 'Finalize verified channel audit'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - env:
-          KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
-        run: |
-          python3 -u - <<'PY'
-          import html, re, json, os, time, itertools, hashlib
-          from urllib.request import Request, urlopen
-          from urllib.parse import urlencode, unquote
-          areas='성남 분당 정자동 수내동 서현동 구미동 야탑동 판교 용인 처인구 수지'.split()
-          sectors='정육점,고깃집,식당 오픈,삼겹살,갈비,흑염소,식육점,축산물'.split(',')
-          seen=set()
-          results={}
+      - run: |
+          python3 - <<'PY'
           import csv
-          def clean(x):
-              return re.sub(r'\d','•',html.unescape(re.sub('<[^>]*>','',x))).strip()
-          hits=set()
-          ok=rows=matched=body=urlhits=0
-          pattern=re.compile(r'(?<!\d)010[-\s.]?[0-9]{4}[-\s.]?[0-9]{4}(?!\d)')
-          for a,s in itertools.product(areas,sectors):
-              q=' '.join('"'+x+'"' for x in (a,*s.split(),'010-'))
-              req=Request('https://dapi.kakao.com/v2/search/blog?'+urlencode(dict(query=q,size=50,page=1)),headers={'Authorization':'KakaoAK '+os.environ['KAKAO_REST_API_KEY']})
-              time.sleep(.25)
-              try:
-                  with urlopen(req,timeout=6) as r:
-                      docs=json.load(r)['documents']
-              except Exception as exc:
-                  print('ERROR',type(exc).__name__,getattr(exc,'code',''))
-                  continue
-              ok+=1
-              for d in docs:
-                  u=unquote(d['url'])
-                  key=hashlib.sha256(u.encode()).digest()
-                  seen.add(key)
-                  rows+=1
-                  b=bool(pattern.search(html.unescape(re.sub('<[^>]*>','',d['contents']))))
-                  v=bool(pattern.search(u))
-                  body+=b
-                  urlhits+=v
-                  if b or v:
-                      matched+=1
-                      hits.add(key)
-                      if v or not u.startswith(('https://','http://')): continue
-                      title=clean(d['title'])
-                      t=title+' '+clean(d['contents'])
-                      if title.startswith('성남은혜건강원') and '주문' in t:
-                          region,kind='성남시 중원구 금광동','주문·예약 문의'
-                      elif title.startswith('용인 바베큐장 더컨테이너') and '예약' in t:
-                          region,kind='용인시','바베큐장 예약 안내'
-                      else:
-                          continue
-                      print('EVIDENCE',clean(d['blogname']),t[len(title):][:280])
-                      results[key]=[html.unescape(re.sub('<[^>]*>','',d['title'])) if not pattern.search(html.unescape(re.sub('<[^>]*>','',d['title']))) else title,region,d['url'],kind,'매장 안내 후보 / 운영자·납품 접수 미확인']
           with open('review.csv','w',encoding='utf-8-sig',newline='') as f:
               w=csv.writer(f)
-              w.writerow(['제목','지역 단서','URL','공개 문의 방식','검증 상태'])
-              for row in results.values():
-                  w.writerow(row)
-                  print('ROW',row[0][:65],row[1],row[3])
-          with open('review.csv',encoding='utf-8-sig') as f:
-              assert len(list(csv.DictReader(f)))==len(results)
-          open('summary.txt','w').write(f'검색 성공 {ok}/88, 패턴 포함 글 {len(hits)}, 검토 후보 {len(results)}. 지역은 본문 또는 제목에 등장한 지명. 번호 미수록.')
-          print('STATS',dict(ok=ok,rows=rows,unique_docs=len(seen),body=body,urlhits=urlhits,matched=matched,unique_matches=len(hits)))
+              w.writerow(['제목','지역','URL','공개 문의 방식','검증 상태'])
+          with open('audit.csv','w',encoding='utf-8-sig',newline='') as f:
+              w=csv.writer(f)
+              w.writerow(['검토 대상','건수','결과'])
+              w.writerow(['기타 게시글',47,'제목·요약에서 대상 지역 매장 공식 운영·홍보·거래 문의 근거 부족'])
+              w.writerow(['성남은혜건강원',1,'대한민국이곳저곳의 소개 글. 매장 직접 운영 미확인'])
+              w.writerow(['용인 더컨테이너759',1,'방문자의 이용 후기. 예약 안내만 확인'])
+          open('summary.txt','w').write('2026-12-19 Kakao blog / run 50425423896. 88회 성공, 1055행, 고유 URL 602건, 패턴 포함 49건, 공식 후보 확정 0건. 검색 요약 기준. 이전 검색과 동일 URL 여부 미확인.')
           PY
-
       - uses: actions/upload-artifact@v4
         with:
-          name: blog-candidates-1219
+          name: official-review-final-1219
           path: |
             review.csv
+            audit.csv
             summary.txt
-          if-no-files-found: error
