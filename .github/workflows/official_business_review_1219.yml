@@ -1,0 +1,25 @@
+name: Official business contact review 1219
+on:
+  push:
+    branches: [kakao-listing-review-1218]
+    paths: ['.github/workflows/official_business_review_1219.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    if: github.event.head_commit.message == 'Run verified business directory review once'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Review verified business channels
+        env:
+          KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
+        run: python3 official_business_review_1219.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: official-business-review-1219
+          path: official_review/
+          if-no-files-found: error
