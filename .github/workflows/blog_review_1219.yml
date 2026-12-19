@@ -1,0 +1,81 @@
+name: Blog official channel review
+on:
+  push:
+    branches: [kakao-listing-review-1218]
+    paths: ['.github/workflows/blog_review_1219.yml']
+permissions:
+  contents: read
+jobs:
+  stats:
+    if: github.event.head_commit.message == 'Review official channels once'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - env:
+          KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
+        run: |
+          python3 -u - <<'PY'
+          import html, re, json, os, time, itertools, hashlib
+          from urllib.request import Request, urlopen
+          from urllib.parse import urlencode, unquote
+          areas='성남 분당 정자동 수내동 서현동 구미동 야탑동 판교 용인 처인구 수지'.split()
+          sectors='정육점,고깃집,식당 오픈,삼겹살,갈비,흑염소,식육점,축산물'.split(',')
+          seen=set()
+          results={}
+          import csv
+          def clean(x):
+              return re.sub(r'\d','•',html.unescape(re.sub('<[^>]*>','',x))).strip()
+          hits=set()
+          ok=rows=matched=body=urlhits=0
+          pattern=re.compile(r'(?<!\d)010[-\s.]?[0-9]{4}[-\s.]?[0-9]{4}(?!\d)')
+          for a,s in itertools.product(areas,sectors):
+              q=' '.join('"'+x+'"' for x in (a,*s.split(),'010-'))
+              req=Request('https://dapi.kakao.com/v2/search/blog?'+urlencode(dict(query=q,size=50,page=1)),headers={'Authorization':'KakaoAK '+os.environ['KAKAO_REST_API_KEY']})
+              time.sleep(.25)
+              try:
+                  with urlopen(req,timeout=6) as r:
+                      docs=json.load(r)['documents']
+              except Exception as exc:
+                  print('ERROR',type(exc).__name__,getattr(exc,'code',''))
+                  continue
+              ok+=1
+              for d in docs:
+                  u=unquote(d['url'])
+                  key=hashlib.sha256(u.encode()).digest()
+                  seen.add(key)
+                  rows+=1
+                  b=bool(pattern.search(html.unescape(re.sub('<[^>]*>','',d['contents']))))
+                  v=bool(pattern.search(u))
+                  body+=b
+                  urlhits+=v
+                  if b or v:
+                      matched+=1
+                      hits.add(key)
+                      if v or not u.startswith(('https://','http://')): continue
+                      title=clean(d['title'])
+                      t=title+' '+clean(d['contents'])
+                      if re.search('내돈내산|다녀왔|방문기|솔직후기|부동산|임대|매매|시공|청소|폐업|철거|중고|채용|구인|인테리어|창업비용',t): continue
+                      region=next((x for x in areas if x in t),'')
+                      kind=next((x for x in ['납품문의','거래문의','입점문의','예약문의','주문문의','전화문의','카카오톡','카톡','네이버톡톡','문의전화','문의처','상담문의','연락처','예약','주문','문의'] if x in re.sub(r'\s','',t)), '')
+                      if not (region and kind and re.search('저희|공식|오픈했|오픈합니다|개업합니다|오픈 이벤트|오픈이벤트|납품.?문의|거래.?문의|주문.?받|드립니다|판매합니다',t)): continue
+                      if not re.search('정육|식육|고기|삼겹살|갈비|축산|흑염소|식당|한우',t): continue
+                      results[key]=[title if title[:1] not in '=+-@' else "'"+title,region,d['url'],kind,'검색 요약 기반 후보 / 운영자 미확정']
+          with open('review.csv','w',encoding='utf-8-sig',newline='') as f:
+              w=csv.writer(f)
+              w.writerow(['제목','지역 단서','URL','공개 문의 방식','검증 상태'])
+              for row in results.values():
+                  w.writerow(row)
+                  print('ROW',row[0][:65],row[1],row[3])
+          with open('review.csv',encoding='utf-8-sig') as f:
+              assert len(list(csv.DictReader(f)))==len(results)
+          open('summary.txt','w').write(f'검색 성공 {ok}/88, 패턴 포함 글 {len(hits)}, 검토 후보 {len(results)}. 지역은 본문 또는 제목에 등장한 지명. 번호 미수록.')
+          print('STATS',dict(ok=ok,rows=rows,unique_docs=len(seen),body=body,urlhits=urlhits,matched=matched,unique_matches=len(hits)))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blog-review-1219
+          path: |
+            review.csv
+            summary.txt
+          if-no-files-found: error
