@@ -1,0 +1,86 @@
+name: Masked Kakao blog search review 1219
+on:
+  push:
+    branches: [kakao-listing-review-1218]
+    paths: ['.github/workflows/masked_blog_review_1219.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    if: github.event.head_commit.message == 'Run masked blog review once'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Search and create redacted review CSV
+        env:
+          KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
+        run: |
+          python3 -u - <<'PY'
+          import csv, html, itertools, json, os, re, time, unicodedata
+          from urllib.request import Request, urlopen
+          from urllib.parse import urlencode, unquote, urlsplit, urlunsplit
+
+          areas='성남 분당 정자동 수내동 서현동 구미동 야탑동 판교 용인 처인구 수지'.split()
+          sectors='정육점,고깃집,식당 오픈,삼겹살,갈비,흑염소,식육점,축산물'.split(',')
+          # Strip formatting before redaction. Mask conventional phone forms,
+          # international variants, and digits separated by common punctuation.
+          sep=r'[\s.\-‐‑‒–—·_/()]*'
+          phone=re.compile(r'(?<!\d)(?:(?:\+?82'+sep+r')?0?1[016789]'+sep+r'\d{3,4}'+sep+r'\d{4}|(?:\+?82'+sep+r')?0(?:2|[3-6][1-5]|50[2-8]|70)'+sep+r'\d{3,4}'+sep+r'\d{4}|1[56][0-9]{2}'+sep+r'\d{4})(?!\d)')
+          email=re.compile(r'[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}')
+          def clean(value):
+              s=unicodedata.normalize('NFKC', html.unescape(re.sub(r'<[^>]+>', '', str(value or ''))))
+              s=re.sub(r'[\u200b-\u200f\u2060\ufeff]', '', s)
+              s=phone.sub('[연락처 마스킹]',s)
+              s=email.sub('[이메일 마스킹]',s)
+              if s.lstrip().startswith(('=','+','-','@','\t','\r')):
+                  s="'"+s
+              return s
+          def safe_url(value):
+              s=html.unescape(str(value or '')).strip()
+              try:
+                  u=urlsplit(s)
+                  if u.scheme not in ('https','http') or not u.hostname or u.username or u.password:
+                      return '[주소 확인 불가]'
+                  if phone.search(unicodedata.normalize('NFKC',unquote(s))) or email.search(unquote(s)):
+                      return '[연락처 포함 주소 마스킹]'
+                  return s
+              except ValueError:
+                  return '[주소 확인 불가]'
+          ok=errors=rows=0
+          path='blog_review_20261219.csv'
+          with open(path,'w',encoding='utf-8-sig',newline='') as f:
+              w=csv.writer(f)
+              w.writerow(['제목','권역','업종','마스킹된 본문 요약','URL'])
+              for area,sector in itertools.product(areas,sectors):
+                  q=' '.join('"'+x+'"' for x in (area,*sector.split(),'010-'))
+                  req=Request('https://dapi.kakao.com/v2/search/blog?'+urlencode(dict(query=q,size=50,page=1)),headers={'Authorization':'KakaoAK '+os.environ['KAKAO_REST_API_KEY']})
+                  try:
+                      with urlopen(req,timeout=6) as r:
+                          docs=json.load(r)['documents']
+                  except Exception as exc:
+                      errors+=1
+                      print('SEARCH_ERROR',area,sector,type(exc).__name__,getattr(exc,'code',''))
+                      continue
+                  finally:
+                      time.sleep(.25)
+                  ok+=1
+                  for d in docs:
+                      w.writerow([clean(d.get('title')),area,sector,clean(d.get('contents')),safe_url(d.get('url'))])
+                      rows+=1
+          with open(path,encoding='utf-8-sig',newline='') as f:
+              check=csv.DictReader(f)
+              checked=0
+              for row in check:
+                  for field in ['제목','마스킹된 본문 요약','URL']:
+                      assert not phone.search(unicodedata.normalize('NFKC',unquote(row[field]))) and not email.search(unquote(row[field]))
+                  checked+=1
+              assert checked==rows
+          print('RESULT',json.dumps(dict(requests=88,success=ok,errors=errors,csv_rows=rows,verified_rows=checked,duplicate_rows_retained=True),ensure_ascii=False))
+          if not ok:
+              raise SystemExit('No successful search queries')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: masked-blog-review-20261219
+          path: blog_review_20261219.csv
+          if-no-files-found: error
