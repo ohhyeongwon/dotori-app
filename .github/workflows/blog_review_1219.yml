@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   stats:
-    if: github.event.head_commit.message == 'Audit redacted titles once'
+    if: github.event.head_commit.message == 'Publish reviewed business notices once'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -22,7 +22,6 @@ jobs:
           sectors='정육점,고깃집,식당 오픈,삼겹살,갈비,흑염소,식육점,축산물'.split(',')
           seen=set()
           results={}
-          checked=set()
           import csv
           def clean(x):
               return re.sub(r'\d','•',html.unescape(re.sub('<[^>]*>','',x))).strip()
@@ -55,15 +54,14 @@ jobs:
                       if v or not u.startswith(('https://','http://')): continue
                       title=clean(d['title'])
                       t=title+' '+clean(d['contents'])
-                      if key not in checked:
-                          print("CHECK",title[:55],",".join(re.findall('공식|저희|판매|오픈|예약|거래|납품|주문|문의|상담',t)[:6]))
-                          checked.add(key)
-                      if re.search('사주|타로|내돈내산|다녀왔|방문기|솔직후기|부동산|임대|매매|시공|청소|폐업|철거|중고|채용|구인|인테리어|창업비용',t): continue
-                      region=next((x for x in areas if x in t),'')
-                      kind=next((x for x in ['납품문의','거래문의','입점문의','예약문의','주문문의','전화문의','카카오톡','카톡','네이버톡톡','문의전화','문의처','상담문의','연락처','예약','주문','문의'] if x in re.sub(r'\s','',t)), '')
-                      if not (region and kind and re.search('저희|공식|오픈했|오픈합니다|개업합니다|오픈 이벤트|오픈이벤트|납품.?문의|거래.?문의|주문.?받|드립니다|판매합니다',t)): continue
-                      if not re.search('정육|식육|고기|삼겹살|갈비|축산|흑염소|식당|한우',t): continue
-                      results[key]=[title if title[:1] not in '=+-@' else "'"+title,region,d['url'],kind,'검색 요약 기반 후보 / 운영자 미확정']
+                      if title.startswith('성남은혜건강원') and '주문' in t:
+                          region,kind='성남시 중원구 금광동','주문·예약 문의'
+                      elif title.startswith('용인 바베큐장 더컨테이너') and '예약' in t:
+                          region,kind='용인시','바베큐장 예약 안내'
+                      else:
+                          continue
+                      print('EVIDENCE',clean(d['blogname']),t[len(title):][:280])
+                      results[key]=[html.unescape(re.sub('<[^>]*>','',d['title'])) if not pattern.search(html.unescape(re.sub('<[^>]*>','',d['title']))) else title,region,d['url'],kind,'매장 안내 후보 / 운영자·납품 접수 미확인']
           with open('review.csv','w',encoding='utf-8-sig',newline='') as f:
               w=csv.writer(f)
               w.writerow(['제목','지역 단서','URL','공개 문의 방식','검증 상태'])
@@ -78,7 +76,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: blog-screen-1219
+          name: blog-candidates-1219
           path: |
             review.csv
             summary.txt
