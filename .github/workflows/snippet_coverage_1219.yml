@@ -1,0 +1,77 @@
+name: Kakao snippet coverage one-time test
+on:
+  push:
+    branches: [kakao-listing-review-1218]
+    paths: ['.github/workflows/snippet_coverage_1219.yml']
+permissions:
+  contents: read
+jobs:
+  coverage:
+    if: github.event.head_commit.message == 'Run aggregate snippet coverage once 1219'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Count snippet patterns without storing contacts
+        env:
+          KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
+        run: |
+          python -u - <<'PY'
+          import os, json, html, re, time, signal
+          from urllib.parse import urlencode
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          from urllib.error import HTTPError
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self,*args):
+                  return None
+          def timeout(*args):
+              raise TimeoutError
+          signal.signal(signal.SIGALRM, timeout)
+          key = os.environ.get('KAKAO_REST_API_KEY','').strip()
+          if not key:
+              raise SystemExit('API key missing')
+          queries = ['"분당" "고깃집" "010-"', '"성남" "정육점" "010-"',
+                     '"용인" "식당" "오픈" "010-"', '"분당" "흑염소" "010-"']
+          pattern = re.compile(r'(?<!\d)010[-.\s]?\d{4}[-.\s]?\d{4}(?!\d)')
+          samples = []
+          for endpoint in ('web','blog'):
+              total = [0,0,0,0,0]
+              for i,q in enumerate(queries,1):
+                  try:
+                      req = Request('https://dapi.kakao.com/v2/search/'+endpoint+'?'+urlencode(dict(query=q,size=50,page=1)),
+                                    headers={'Authorization':'KakaoAK '+key})
+                      signal.setitimer(signal.ITIMER_REAL,8)
+                      try:
+                          with build_opener(NoRedirect()).open(req, timeout=6) as response:
+                              payload = json.load(response)
+                      finally:
+                          signal.setitimer(signal.ITIMER_REAL,0)
+                      docs = payload['documents']
+                      if not isinstance(docs,list):
+                          raise ValueError()
+                      matched = title_n = contents_n = 0
+                      for doc in docs:
+                          t,c = [len(pattern.findall(html.unescape(re.sub('<[^>]*>','',doc.get(f,'') or '')))) for f in ('title','contents')]
+                          title_n += t
+                          contents_n += c
+                          matched += bool(t+c)
+                          if t+c and len(samples)<5:
+                              samples.append((endpoint,'title' if t else 'contents',t+c))
+                      print('ROW',endpoint,i,'docs',len(docs),'matched_docs',matched,'title_hits',title_n,'contents_hits',contents_n)
+                      total[0]+=1
+                      total[1]+=len(docs)
+                      total[2]+=matched
+                      total[3]+=title_n
+                      total[4]+=contents_n
+                  except HTTPError as e:
+                      print('ERROR',endpoint,i,'HTTP',e.code)
+                  except Exception as e:
+                      print('ERROR',endpoint,i,type(e).__name__)
+                  time.sleep(.3)
+              print('TOTAL',endpoint,'success',total[0],'docs',total[1],'matched_docs',total[2],'title_hits',total[3],'contents_hits',total[4])
+          for i,(endpoint,field,hits) in enumerate(samples,1):
+              print('SAMPLE',i,endpoint,field,'010-****-****','masked_occurrences',hits)
+          print('SAMPLES',len(samples))
+          PY
