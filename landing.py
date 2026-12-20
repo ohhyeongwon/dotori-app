@@ -589,7 +589,7 @@ def market_workers():
 
 
 def recent_runtime_report(report, source):
-    if report is None or source != "runtime":
+    if report is None or source not in {"runtime", "repo_seed"}:
         return False
     generated_at = report[1].astimezone(MARKET_TIMEZONE)
     return generated_at.date() == datetime.now(MARKET_TIMEZONE).date()
@@ -606,33 +606,38 @@ def refresh_market_if_needed():
 
 
 def read_saved_market_report(refresh_id=None, read_diagnostics=None):
+    candidates = []
     for path in (MARKET_REPORT_CACHE, MARKET_REPORT_SEED):
+        source = "runtime" if path == MARKET_REPORT_CACHE else "repo_seed"
         try:
             png = path.read_bytes()
             with Image.open(BytesIO(png)) as image:
                 generated_at = datetime.fromisoformat(image.info["generated_at"])
                 price_basis = image.info.get("price_basis")
                 if price_basis:
-                    datetime.fromisoformat(price_basis)
+                    price_basis = datetime.fromisoformat(price_basis)
                 image.verify()
-            if read_diagnostics is not None:
-                read_diagnostics["source"] = "runtime" if path == MARKET_REPORT_CACHE else "repo_seed"
+            candidates.append((generated_at, source, png, price_basis))
             MARKET_REFRESH_LOGGER.info(
                 "id=%s stage=read_png status=success source=%s path=%s generated_at=%s price_basis=%s bytes=%s",
-                refresh_id, "runtime" if path == MARKET_REPORT_CACHE else "repo_seed",
-                path, generated_at.isoformat(), price_basis, len(png),
+                refresh_id, source, path, generated_at.isoformat(),
+                price_basis.isoformat() if price_basis else None, len(png),
             )
-            return png, generated_at, price_basis
         except (OSError, ValueError, KeyError, SyntaxError) as error:
             if path == MARKET_REPORT_CACHE and isinstance(error, FileNotFoundError):
-                # 새 runtime에 아직 정상본이 없는 것은 정상적인 초기 상태다.
                 continue
             MARKET_REFRESH_LOGGER.warning(
                 "id=%s stage=read_png status=failed path=%s", refresh_id, path, exc_info=True,
             )
-            continue
-    MARKET_REFRESH_LOGGER.error("id=%s stage=read_png status=no_valid_file", refresh_id)
-    return None
+
+    if not candidates:
+        MARKET_REFRESH_LOGGER.error("id=%s stage=read_png status=no_valid_file", refresh_id)
+        return None
+
+    generated_at, source, png, price_basis = max(candidates, key=lambda candidate: candidate[0])
+    if read_diagnostics is not None:
+        read_diagnostics["source"] = source
+    return png, generated_at, price_basis
 
 
 def save_market_report(png, generated_at, price_basis, refresh_id=None):
@@ -958,27 +963,16 @@ def render_today_market():
         refresh_id = uuid4().hex[:12]
         details = {}
         saved_report = read_saved_market_report(refresh_id, details)
-
-        if recent_runtime_report(saved_report, details.get("source")):
-            st.session_state.today_market_live_report = saved_report
-            st.session_state.today_market_error = False
-        else:
-            # 오늘자 정상본이 없을 때만 하루 한 번 최신 조회한다.
-            # 성공한 새 PNG는 그날 하루 동안 그대로 재사용한다.
-            if saved_report is not None:
-                st.session_state.today_market_live_report = saved_report
-                st.caption("최신 시세를 확인하고 있습니다. 잠시만 기다려 주세요.")
-            try:
-                with st.spinner("최신 축산 시세를 조회 중입니다."):
-                    live_report = refresh_market_report(refresh_id)
-                st.session_state.today_market_live_report = live_report
-                st.session_state.today_market_error = False
-            except Exception:
-                st.session_state.today_market_error = True
-                if saved_report is None:
-                    st.session_state.today_market_live_report = None
+        st.session_state.today_market_live_report = saved_report
+        st.session_state.today_market_error = saved_report is None
+        st.session_state.today_market_stale = (
+            saved_report is not None
+            and not recent_runtime_report(saved_report, details.get("source"))
+        )
 
     report = st.session_state.get("today_market_live_report")
+    if st.session_state.get("today_market_stale") and report:
+        st.caption("오늘 자동 시세 갱신이 지연되어 마지막 정상 시세표를 표시합니다.")
     if st.session_state.get("today_market_error"):
         if report:
             st.caption("최신 시세를 확인하지 못해 마지막 정상 시세표를 표시합니다.")
