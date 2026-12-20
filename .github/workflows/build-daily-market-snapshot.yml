@@ -1,0 +1,61 @@
+name: Build daily market snapshot
+
+on:
+  schedule:
+    # 20:10 UTC = 05:10 KST
+    - cron: "10 20 * * *"
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/build_daily_market_snapshot.py"
+      - ".github/workflows/build-daily-market-snapshot.yml"
+      - "menu_data.py"
+      - "market_api.py"
+      - "price_card.py"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-market-snapshot
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Korean fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Build today's market snapshot
+        run: python scripts/build_daily_market_snapshot.py
+
+      - name: Commit snapshot when changed
+        run: |
+          if git diff --quiet -- assets/market/last_successful.png; then
+            echo "Snapshot unchanged"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/market/last_successful.png
+          git commit -m "chore: refresh daily market snapshot [skip ci]"
+          git push
