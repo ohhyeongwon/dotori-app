@@ -5,9 +5,12 @@
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
+import sys
 from zoneinfo import ZoneInfo
 
 from PIL import Image, PngImagePlugin
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from menu_data import KAKAO_CHAT_URL, get_today_market_report
 from price_card import OVERALL_REPORT_SIZE, create_market_report_png
